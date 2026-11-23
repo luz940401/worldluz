@@ -96,12 +96,12 @@ function save(mark=true){if(mark){queueVersion();cloudMeta.edited=true;cloudMeta
 function toast(msg){$('#toast').textContent=msg;$('#toast').style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').style.display='none',3500);}
 function node(id){return state.nodes.find(n=>n.id===id);}
 function plain(html){const d=document.createElement('div');d.innerHTML=html;return d.textContent||'';}
-function refs(n){const t=document.createElement('template');t.innerHTML=n.body||'';return [...new Set([...t.content.querySelectorAll('[data-ref]')].map(a=>a.dataset.ref).concat(Array.isArray(n.importedMentions)?n.importedMentions:[]))];}
-function resolvedBody(n){const t=document.createElement('template');t.innerHTML=n.body||'';t.content.querySelectorAll('[data-ref]').forEach(a=>{const target=node(a.dataset.ref);if(target){a.textContent=target.name;a.title='開啟 '+target.name;}else{a.replaceWith(document.createTextNode(a.textContent));}});return t.innerHTML;}
+function refs(n){const t=document.createElement('template');t.innerHTML=resolvedBody(n);return [...new Set([...t.content.querySelectorAll('[data-ref]')].map(a=>a.dataset.ref).concat(Array.isArray(n.importedMentions)?n.importedMentions:[]))];}
+function resolvedBody(n,automatic=true){const t=document.createElement('template');t.innerHTML=n.body||'';t.content.querySelectorAll('[data-ref]').forEach(a=>{const target=node(a.dataset.ref);if(target){a.textContent=target.name;a.title='開啟 '+target.name;}else{a.replaceWith(document.createTextNode(a.textContent));}});if(automatic)decorateTerms(t.content,n.id);return t.innerHTML;}
 function allLinks(){let out=state.relations.map(r=>({...r,formal:true}));for(const n of state.nodes){if(n.treeParent&&node(n.treeParent))out.push({id:'tree:'+n.id,from:n.treeParent,to:n.id,label:'樹狀分支',tree:true});for(const [field,label] of [['continent','位於'],['town','出生／所在城鎮'],['organization','隸屬'],['location','目前所在地']])if(n[field]&&node(n[field])&&n[field]!==n.id)out.push({id:n.id+field,from:n.id,to:n[field],label,field});for(const r of refs(n))if(node(r)&&r!==n.id)out.push({id:n.id+r,from:n.id,to:r,label:'提及',mention:true});}return out;}
 function connected(id){const result=new Set([id]);allLinks().forEach(r=>{if(r.from===id)result.add(r.to);if(r.to===id)result.add(r.from);});return result;}
 let focusRelations=false;
-function render(){renderCards();renderEdges();renderRegions();$('#count').textContent=`${state.nodes.length} 筆設定 · ${state.relations.length} 條關係`;$('#projectName').value=state.name;updateUndo();}
+function render(){refreshInbox();renderCards();renderEdges();renderRegions();$('#count').textContent=`${state.nodes.length} 筆設定 · ${state.relations.length} 條關係`;$('#projectName').value=state.name;updateUndo();}
 function renderCards(){const links=allLinks();const visible=focusRelations&&selected?connected(selected):null;$('#cards').innerHTML=state.nodes.map(n=>{const t=TYPES[n.type];return `<article tabindex="0" role="button" aria-label="開啟 ${esc(n.name)}" class="card ${n.type==='note'?'note':''} ${n.id===selected?'selected':''} ${visible&&!visible.has(n.id)?'dim':''}" data-id="${esc(n.id)}" style="left:${n.x}px;top:${n.y}px;--tone:${t[2]}"><div class="card-top">${n.image?`<img alt="${esc(n.name)}" src="${n.image}">`:''}${n.pinned?'<span class="pin">固定</span>':''}<span class="type">${t[1]} ${t[0]}</span><h3>${esc(n.name||'未命名')}</h3></div><div class="desc">${resolvedBody(n)||'點開，開始寫下這段設定…'}</div><div class="card-footer"><span>${esc(n.status||node(n.organization)?.name||node(n.continent)?.name||'自由設定')}</span><span>${links.filter(r=>r.from===n.id||r.to===n.id).length} 個連結 ↗</span></div></article>`;}).join('');}
 function renderEdges(){const seen=new Set();$('#edges').innerHTML=allLinks().filter(r=>{if(r.mention&&!focusRelations)return false;const key=[r.from,r.to].sort().join(':');if(seen.has(key))return false;seen.add(key);return true;}).map(r=>{const a=node(r.from),b=node(r.to);if(!a||!b)return '';const ax=a.x+112,ay=a.y+85,bx=b.x+112,by=b.y+85,mid=(ax+bx)/2;const dim=focusRelations&&selected&&r.from!==selected&&r.to!==selected;return `<g class="${dim?'edge-group-dim':''}"><path class="edge ${dim?'dim':''}" d="M ${ax} ${ay} C ${mid} ${ay},${mid} ${by},${bx} ${by}" ${r.mention?'stroke-dasharray="4 5"':''}/>${r.formal||focusRelations?`<text class="relation-text" x="${mid}" y="${(ay+by)/2-8}" text-anchor="middle" opacity="${dim?.15:1}">${esc(r.label)}</text>`:''}</g>`;}).join('');}
 function renderRegions(){$('#regions').innerHTML=(state.regions||[]).map(r=>`<div class="region" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px"><strong>${esc(r.name)}</strong><small>${esc(r.subtitle)}</small></div>`).join('');}
@@ -111,16 +111,16 @@ function cardHeights(){return new Map([...$('#cards').children].map(el=>[el.data
 function fit(){if(!state.nodes.length)return;const heights=cardHeights(),xs=state.nodes.map(n=>n.x),ys=state.nodes.map(n=>n.y),left=Math.min(...xs)-35,top=Math.min(...ys)-35,w=Math.max(...xs)+260-left,h=Math.max(...state.nodes.map(n=>n.y+(heights.get(n.id)||170)))+40-top;const r=$('#board').getBoundingClientRect();view.z=Math.max(.15,Math.min(1.2,(r.width-60)/w,(r.height-240)/h));view.x=(r.width-w*view.z)/2-left*view.z;view.y=210-top*view.z;transform();}
 function zoom(f,cx,cy){const r=$('#board').getBoundingClientRect();cx=cx??r.left+r.width/2;cy=cy??r.top+r.height/2;const p=boardPoint(cx,cy);view.z=Math.max(.15,Math.min(2.5,view.z*f));view.x=cx-r.left-p.x*view.z;view.y=cy-r.top-p.y*view.z;transform();}
 function openNode(id,push=true,locate=false){if(!node(id))return;if(push&&selected&&selected!==id)nav.push(selected);selected=id;$('#inspector').hidden=false;renderInspector();renderCards();renderEdges();if(locate){const n=node(id),r=$('#board').getBoundingClientRect();view.x=r.width/2-(n.x+112)*view.z;view.y=r.height/2-(n.y+80)*view.z;transform();}}
-function closeInspector(){selected=null;focusRelations=false;$('#inspector').hidden=true;$('#mentionMenu').hidden=true;renderCards();renderEdges();}
+function closeInspector(){hideTermPreview();selected=null;focusRelations=false;$('#inspector').hidden=true;$('#mentionMenu').hidden=true;renderCards();renderEdges();}
 function options(type,value,self){return '<option value="">尚未指定</option>'+state.nodes.filter(n=>(Array.isArray(type)?type.includes(n.type):n.type===type)&&n.id!==self).map(n=>`<option value="${esc(n.id)}" ${n.id===value?'selected':''}>${esc(n.name)}</option>`).join('');}
 function field(n,key,label,type){return `<div class="field"><label>${label} ${n[key]?`<button data-open="${esc(n[key])}" title="開啟資料">↗</button>`:''}</label><select data-field="${key}" aria-label="${label}">${options(type,n[key],n.id)}</select></div>`;}
-function renderInspector(){const n=node(selected);if(!n){closeInspector();return;}const p=$('#inspector');const scroll=p.scrollTop;p.innerHTML=`<div class="inspect-actions"><button id="backBtn" ${nav.length?'':'disabled'}>← 返回</button><span class="spacer"></span><button id="deleteNode" class="danger">刪除這張卡</button><button id="expandBtn">${p.classList.contains('expanded')?'縮回側欄':'放大閱讀'}</button><button id="closeInspector" aria-label="關閉資料">✕</button></div><div class="type-badge">${TYPES[n.type][1]} ${TYPES[n.type][0]} · 資料會自動儲存</div><input class="title-input" id="nodeName" aria-label="設定名稱" value="${esc(n.name)}"><div id="imageDrop" class="${n.image?'':'image-drop'}" role="button" tabindex="0" aria-label="上傳設定圖片">${n.image?`<img class="cover" src="${n.image}" alt="${esc(n.name)}">`:'＋ 拖入圖片，或點此選擇圖片'}</div>${(n.extraImages||[]).length?`<div class="image-gallery">${n.extraImages.map(src=>`<img src="${src}" alt="合併保留的圖片">`).join('')}</div>`:''}<input type="file" id="imageFile" accept="image/png,image/jpeg,image/webp" hidden>${n.image?'<button id="removeImage" style="font-size:12px;margin-top:8px">移除圖片</button>':''}<div class="section-title">基本設定</div><div class="field-grid"><div class="field"><label>資料類型</label><select id="nodeType" aria-label="資料類型">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${k===n.type?'selected':''}>${v[0]}</option>`).join('')}</select></div>${STATUS[n.type]?`<div class="field"><label>狀態</label><select id="nodeStatus" aria-label="狀態">${STATUS[n.type].map(s=>`<option ${s===n.status?'selected':''}>${s}</option>`).join('')}</select></div>`:''}${n.type!=='continent'?field(n,'continent','大陸','continent'):''}${!['continent','town'].includes(n.type)?field(n,'town',n.type==='character'?'出生城鎮':'所在城鎮','town'):''}${!['continent','organization'].includes(n.type)?field(n,'organization','隸屬組織','organization'):''}${n.type==='character'?field(n,'location','目前所在地',['town','continent']):''}</div><div class="section-title">設定與筆記 <small>輸入 @ 連結其他設定</small></div><div class="editor-tools"><button id="boldText" type="button" title="粗體（Ctrl+B / ⌘B）" aria-pressed="false"><b>粗體</b></button><button id="deleteParagraph" title="先點要刪的段落，或選取文字">刪除段落</button><button id="linkSelection">連結選取文字</button><button id="fontDown" aria-label="縮小文字">A−</button><button id="fontUp" aria-label="放大文字">A＋</button></div><div id="bodyEditor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="設定與筆記" data-placeholder="想到什麼就寫下來。輸入 @ 提到人物、組織或地點…">${resolvedBody(n)}</div><div class="section-title">關係與連結 <button id="focusBtn" style="font-size:12px;padding:5px 8px">${focusRelations?'顯示全部':'白板查看關係'}</button></div><div id="relatedList"></div><button id="addRelationHere" style="font-size:13px;margin-top:12px">＋ 連結另一筆設定</button><div class="section-title">相關任務與伏筆</div><div id="storyList"></div><div class="section-title">哪些內容提到了這裡 <small>自動回連</small></div><div id="backlinkList" class="backlinks"></div><div class="inspect-footer"><label class="check-label"><input type="checkbox" id="pinned" ${n.pinned?'checked':''}> 固定白板位置</label><span style="flex:1"></span><button id="mergeNode">合併資料</button></div>`;
-updateRelated();p.scrollTop=scroll;
+function renderInspector(){const n=node(selected);if(!n){closeInspector();return;}const p=$('#inspector');const scroll=p.scrollTop;p.innerHTML=`<div class="inspect-actions"><button id="backBtn" ${nav.length?'':'disabled'}>← 返回</button><span class="spacer"></span><button id="deleteNode" class="danger">刪除這張卡</button><button id="expandBtn">${p.classList.contains('expanded')?'縮回側欄':'放大閱讀'}</button><button id="closeInspector" aria-label="關閉資料">✕</button></div><div class="type-badge">${TYPES[n.type][1]} ${TYPES[n.type][0]} · 資料會自動儲存</div><input class="title-input" id="nodeName" aria-label="設定名稱" value="${esc(n.name)}"><div id="imageDrop" class="${n.image?'':'image-drop'}" role="button" tabindex="0" aria-label="上傳設定圖片">${n.image?`<img class="cover" src="${n.image}" alt="${esc(n.name)}">`:'＋ 拖入圖片，或點此選擇圖片'}</div>${(n.extraImages||[]).length?`<div class="image-gallery">${n.extraImages.map(src=>`<img src="${src}" alt="合併保留的圖片">`).join('')}</div>`:''}<input type="file" id="imageFile" accept="image/png,image/jpeg,image/webp" hidden>${n.image?'<button id="removeImage" style="font-size:12px;margin-top:8px">移除圖片</button>':''}<div class="section-title">基本設定</div><div class="field-grid"><div class="field"><label>資料類型</label><select id="nodeType" aria-label="資料類型">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${k===n.type?'selected':''}>${v[0]}</option>`).join('')}</select></div>${STATUS[n.type]?`<div class="field"><label>狀態</label><select id="nodeStatus" aria-label="狀態">${STATUS[n.type].map(s=>`<option ${s===n.status?'selected':''}>${s}</option>`).join('')}</select></div>`:''}${n.type!=='continent'?field(n,'continent','大陸','continent'):''}${!['continent','town'].includes(n.type)?field(n,'town',n.type==='character'?'出生城鎮':'所在城鎮','town'):''}${n.type!=='continent'?field(n,'organization',n.type==='organization'?'上級組織':'隸屬組織','organization'):''}${n.type==='character'?field(n,'location','目前所在地',['town','continent']):''}</div><div class="section-title">設定與筆記 <small>名稱自動連結，移上文字查看詞條</small></div><div class="editor-tools"><button id="boldText" type="button" title="粗體（Ctrl+B / ⌘B）" aria-pressed="false"><b>粗體</b></button><button id="deleteParagraph" title="先點要刪的段落，或選取文字">刪除段落</button><button id="linkSelection">連結選取文字</button><button id="fontDown" aria-label="縮小文字">A−</button><button id="fontUp" aria-label="放大文字">A＋</button></div><div id="bodyEditor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="設定與筆記" data-placeholder="直接寫人物、組織或地點名稱，即可自動辨識…">${resolvedBody(n,false)}</div><div class="section-title">關係與連結 <button id="focusBtn" style="font-size:12px;padding:5px 8px">${focusRelations?'顯示全部':'白板查看關係'}</button></div><div id="relatedList"></div><button id="addRelationHere" style="font-size:13px;margin-top:12px">＋ 連結另一筆設定</button><div class="section-title">相關任務與伏筆</div><div id="storyList"></div><div class="section-title">哪些內容提到了這裡 <small>自動回連</small></div><div id="backlinkList" class="backlinks"></div><div class="inspect-footer"><label class="check-label"><input type="checkbox" id="pinned" ${n.pinned?'checked':''}> 固定白板位置</label><span style="flex:1"></span><button id="mergeNode">合併資料</button></div>`;
+mountTermFields(n);updateRelated();p.scrollTop=scroll;
 $('#closeInspector').onclick=closeInspector;$('#expandBtn').onclick=()=>{p.classList.toggle('expanded');$('#expandBtn').textContent=p.classList.contains('expanded')?'縮回側欄':'放大閱讀';};$('#backBtn').onclick=()=>openNode(nav.pop(),false);
 $('#nodeName').onfocus=checkpoint;$('#nodeName').oninput=e=>{n.name=e.target.value;renderCards();renderEdges();save();};$('#nodeName').onblur=()=>{if(!n.name.trim()){n.name='未命名設定';$('#nodeName').value=n.name;}save();};
-$('#nodeType').onchange=e=>{checkpoint();n.type=e.target.value;n.status=STATUS[n.type]?.[0]||'';if(n.type==='continent'){n.continent='';n.town='';n.organization='';}if(n.type==='town')n.town='';if(n.type==='organization')n.organization='';save();render();renderInspector();};
+$('#nodeType').onchange=e=>{checkpoint();n.type=e.target.value;delete n.inbox;n.status=STATUS[n.type]?.[0]||'';if(n.type==='continent'){n.continent='';n.town='';n.organization='';}if(n.type==='town')n.town='';save();render();renderInspector();};
 if($('#nodeStatus'))$('#nodeStatus').onchange=e=>{checkpoint();n.status=e.target.value;save();renderCards();};
-p.querySelectorAll('[data-field]').forEach(s=>s.onchange=()=>{checkpoint();n[s.dataset.field]=s.value;if(s.dataset.field==='town'&&node(s.value)?.continent)n.continent=node(s.value).continent;save();render();renderInspector();});
+p.querySelectorAll('[data-field]').forEach(s=>s.onchange=()=>{if(s.dataset.field==='organization'&&organizationCycle(n.id,s.value)){toast('上級組織不能形成循環隸屬。');s.value=n.organization||'';return;}checkpoint();n[s.dataset.field]=s.value;if(s.dataset.field==='town'&&node(s.value)?.continent)n.continent=node(s.value).continent;save();render();renderInspector();});
 $('#pinned').onchange=e=>{checkpoint();n.pinned=e.target.checked;save();renderCards();};
 $('#imageDrop').onclick=()=>$('#imageFile').click();$('#imageDrop').onkeydown=e=>{if(e.key==='Enter')$('#imageFile').click();};$('#imageFile').onchange=e=>uploadImage(e.target.files[0],n.id);$('#imageDrop').ondragover=e=>{e.preventDefault();e.currentTarget.style.outline='2px solid #b66f45';};$('#imageDrop').ondragleave=e=>e.currentTarget.style.outline='';$('#imageDrop').ondrop=e=>{e.preventDefault();uploadImage(e.dataTransfer.files[0],n.id);};if($('#removeImage'))$('#removeImage').onclick=()=>{checkpoint();delete n.image;save();renderCards();renderInspector();};
 const editor=$('#bodyEditor');const removeText=$('#deleteParagraph');
@@ -137,7 +137,7 @@ let font=Number(localStorage.getItem('weave-font'))||18;p.style.setProperty('--e
 $('#focusBtn').onclick=()=>{focusRelations=!focusRelations;renderCards();renderEdges();$('#focusBtn').textContent=focusRelations?'顯示全部':'白板查看關係';};$('#addRelationHere').onclick=()=>startConnection(n.id);$('#deleteNode').onclick=()=>deleteNode(n.id);$('#mergeNode').onclick=()=>{const targets=state.nodes.filter(t=>t.type===n.type&&t.id!==n.id);if(!targets.length){toast('目前沒有其他同類型資料可以合併。');return;}$('#mergeDescription').textContent='將「'+n.name+'」合併到：';$('#mergeTarget').innerHTML=targets.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');$('#mergeDialog').showModal();};
 }
 function relatedRow(id,label,remove){const target=node(id);if(!target)return '';return `<div class="related-item"><span style="color:${TYPES[target.type][2]}">${TYPES[target.type][1]}</span><div style="flex:1"><button class="link" data-open="${esc(id)}">${esc(target.name)}</button><br><small>${esc(label)}</small></div>${remove?`<button data-remove-relation="${esc(remove)}" title="移除此關係">×</button>`:''}</div>`;}
-function updateRelated(){const n=node(selected);if(!n||!$('#relatedList'))return;const links=allLinks().filter(r=>r.from===n.id||r.to===n.id);$('#relatedList').innerHTML=links.filter(r=>!r.mention).map(r=>relatedRow(r.from===n.id?r.to:r.from,(r.from===n.id?'→ ':'← ')+r.label,r.formal?r.id:null)).join('')||'<div class="empty">還沒有關係。可以拉起第一條連結。</div>';const story=[...new Set(links.map(r=>r.from===n.id?r.to:r.from))].filter(id=>['task','foreshadow','event'].includes(node(id)?.type));$('#storyList').innerHTML=story.map(id=>relatedRow(id,node(id).status||TYPES[node(id).type][0])).join('')||'<div class="empty">在任務或伏筆中 @ 提到這裡，就會出現在這裡。</div>';$('#backlinkList').innerHTML=state.nodes.filter(s=>s.id!==n.id&&refs(s).includes(n.id)).map(s=>relatedRow(s.id,TYPES[s.type][0]+' · '+plain(resolvedBody(s)).slice(0,65))).join('')||'<div class="empty">目前還沒有其他筆記提及這筆設定。</div>';}
+function updateRelated(){const n=node(selected);if(!n||!$('#relatedList'))return;const links=allLinks().filter(r=>r.from===n.id||r.to===n.id);$('#relatedList').innerHTML=links.filter(r=>!r.mention).map(r=>relatedRow(r.from===n.id?r.to:r.from,(r.from===n.id?'→ ':'← ')+r.label,r.formal?r.id:null)).join('')||'<div class="empty">還沒有關係。可以拉起第一條連結。</div>';const story=[...new Set(links.map(r=>r.from===n.id?r.to:r.from))].filter(id=>['task','foreshadow','event'].includes(node(id)?.type));$('#storyList').innerHTML=story.map(id=>relatedRow(id,node(id).status||TYPES[node(id).type][0])).join('')||'<div class="empty">在任務或伏筆寫到這個名稱，就會自動出現在這裡。</div>';$('#backlinkList').innerHTML=state.nodes.filter(s=>s.id!==n.id&&refs(s).includes(n.id)).map(s=>relatedRow(s.id,TYPES[s.type][0]+' · '+plain(resolvedBody(s)).slice(0,65))).join('')||'<div class="empty">目前還沒有其他筆記提及這筆設定。</div>';}
 $('#inspector').addEventListener('click',e=>{const open=e.target.closest('[data-open]');if(open)openNode(open.dataset.open,true,true);const rm=e.target.closest('[data-remove-relation]');if(rm){checkpoint();state.relations=state.relations.filter(r=>r.id!==rm.dataset.removeRelation);save();render();updateRelated();}});
 function insertText(text){const sel=window.getSelection();if(!sel.rangeCount)return;const r=sel.getRangeAt(0);r.deleteContents();const t=document.createTextNode(text);r.insertNode(t);r.setStartAfter(t);r.collapse(true);sel.removeAllRanges();sel.addRange(r);}
 function showMention(){const sel=window.getSelection();if(!sel.rangeCount||sel.anchorNode?.nodeType!==3){$('#mentionMenu').hidden=true;return;}const prefix=sel.anchorNode.textContent.slice(0,sel.anchorOffset);const match=prefix.match(/@([^@\n]{0,40})$/);if(!match){$('#mentionMenu').hidden=true;return;}const r=sel.getRangeAt(0).cloneRange();r.setStart(sel.anchorNode,sel.anchorOffset-match[0].length);mentionRange=r;showMentionMenu(match[1],r);}
@@ -173,12 +173,56 @@ function removeEditorText(editor){
  checkpoint();editorStart=null;r.deleteContents();sel.removeAllRanges();sel.addRange(r);
  editor.dispatchEvent(new Event('input'));toast('內容已刪除，可按白板的「復原」還原。');
 }
-function deleteNode(id){const n=node(id);if(!confirm(`刪除「${n.name}」？相關連線會移除，筆記中的提及會保留成文字。可使用復原還原。`))return;checkpoint();for(const s of state.nodes){for(const k of ['continent','town','organization','location'])if(s[k]===id)s[k]='';const t=document.createElement('template');t.innerHTML=resolvedBody(s);t.content.querySelectorAll('[data-ref]').forEach(a=>{if(a.dataset.ref===id)a.replaceWith(document.createTextNode(n.name));});s.body=t.innerHTML;}state.nodes=state.nodes.filter(s=>s.id!==id);state.relations=state.relations.filter(r=>r.from!==id&&r.to!==id);nav=nav.filter(s=>s!==id);closeInspector();save();render();}
-$('#mergeSave').onclick=e=>{e.preventDefault();const source=node(selected),target=node($('#mergeTarget').value);if(!source||!target||source.id===target.id)return;checkpoint();let additional='';for(const [k,label] of [['continent','大陸'],['town','出生／所在城鎮'],['organization','組織'],['location','目前所在地']]){if(!target[k])target[k]=source[k];else if(source[k]&&source[k]!==target[k]&&node(source[k]))additional+=`<div>${label}（合併資料）：<a class="mention" data-ref="${esc(source[k])}" contenteditable="false">${esc(node(source[k]).name)}</a></div>`;}if(source.status&&source.status!==target.status)additional+=`<div>原有狀態：${esc(source.status)}</div>`;target.body+='\n<div><b>合併自：'+esc(source.name)+'</b></div>'+source.body+additional;const images=[target.image,...(target.extraImages||[]),source.image,...(source.extraImages||[])].filter(Boolean);target.image=images[0]||'';target.extraImages=[...new Set(images)].slice(1);target.pinned=target.pinned||source.pinned;for(const n of state.nodes){for(const k of ['continent','town','organization','location']){if(n[k]===source.id)n[k]=target.id;if(n[k]===n.id)n[k]='';}const t=document.createElement('template');t.innerHTML=n.body;t.content.querySelectorAll('[data-ref]').forEach(a=>{if(a.dataset.ref===source.id){a.dataset.ref=target.id;a.textContent=target.name;}});n.body=t.innerHTML;}for(const r of state.relations){if(r.from===source.id)r.from=target.id;if(r.to===source.id)r.to=target.id;}state.relations=state.relations.filter(r=>r.from!==r.to);state.nodes=state.nodes.filter(n=>n.id!==source.id);nav=nav.filter(id=>id!==source.id);$('#mergeDialog').close();selected=target.id;save();render();renderInspector();toast('已合併筆記、圖片與連結。');};
+function deleteNode(id){const n=node(id);if(!confirm(`刪除「${n.name}」？相關連線會移除，筆記中的提及會保留成文字。可使用復原還原。`))return;checkpoint();for(const s of state.nodes){for(const k of ['continent','town','organization','location'])if(s[k]===id)s[k]='';const t=document.createElement('template');t.innerHTML=resolvedBody(s,false);t.content.querySelectorAll('[data-ref]').forEach(a=>{if(a.dataset.ref===id)a.replaceWith(document.createTextNode(n.name));});s.body=t.innerHTML;}state.nodes=state.nodes.filter(s=>s.id!==id);state.relations=state.relations.filter(r=>r.from!==id&&r.to!==id);nav=nav.filter(s=>s!==id);closeInspector();save();render();}
+$('#mergeSave').onclick=e=>{e.preventDefault();const source=node(selected),target=node($('#mergeTarget').value);if(!source||!target||source.id===target.id)return;checkpoint();let additional='';for(const [k,label] of [['continent','大陸'],['town','出生／所在城鎮'],['organization','組織'],['location','目前所在地']]){if(!target[k])target[k]=source[k];else if(source[k]&&source[k]!==target[k]&&node(source[k]))additional+=`<div>${label}（合併資料）：<a class="mention" data-ref="${esc(source[k])}" contenteditable="false">${esc(node(source[k]).name)}</a></div>`;}if(source.status&&source.status!==target.status)additional+=`<div>原有狀態：${esc(source.status)}</div>`;target.body+='\n<div><b>合併自：'+esc(source.name)+'</b></div>'+source.body+additional;const images=[target.image,...(target.extraImages||[]),source.image,...(source.extraImages||[])].filter(Boolean);target.image=images[0]||'';target.extraImages=[...new Set(images)].slice(1);target.aliases=[...new Set([target.aliases,source.name,source.aliases].filter(Boolean).join('、').split(/[,，、\n]/).map(s=>s.trim()).filter(Boolean))].join('、');for(const key of ['category','memo'])target[key]=[...new Set([target[key],source[key]].filter(Boolean))].join('\n');target.pinned=target.pinned||source.pinned;for(const n of state.nodes){for(const k of ['continent','town','organization','location']){if(n[k]===source.id)n[k]=target.id;if(n[k]===n.id)n[k]='';}const t=document.createElement('template');t.innerHTML=n.body;t.content.querySelectorAll('[data-ref]').forEach(a=>{if(a.dataset.ref===source.id){a.dataset.ref=target.id;a.textContent=target.name;}});n.body=t.innerHTML;}for(const r of state.relations){if(r.from===source.id)r.from=target.id;if(r.to===source.id)r.to=target.id;}state.relations=state.relations.filter(r=>r.from!==r.to);state.nodes=state.nodes.filter(n=>n.id!==source.id);nav=nav.filter(id=>id!==source.id);$('#mergeDialog').close();selected=target.id;save();render();renderInspector();toast('已合併筆記、圖片與連結。');};
 function startConnection(from=null){connection={from};$('#connectBtn').classList.add('active');$('#modeHint').textContent=from?'請點選另一張卡片 · Esc 取消':'依序點選兩張卡片 · Esc 取消';toast(from?'請點選要連結的另一張卡片。':'依序點選兩張卡片建立關係。');}
 function endConnection(){connection=null;$('#connectBtn').classList.remove('active');$('#modeHint').textContent='拖曳空白處移動白板 · 滾輪縮放';}
 function pickCard(id){if(!connection){openNode(id);return;}if(!connection.from){connection.from=id;toast('再點選另一張卡片。');return;}if(connection.from===id){toast('請選擇不同的設定。');return;}pendingRelation={from:connection.from,to:id};$('#relationPair').textContent=node(connection.from).name+' → '+node(id).name;$('#relationName').value='';$('#relationDialog').showModal();$('#relationName').focus();endConnection();}
 $('#relationSave').onclick=e=>{e.preventDefault();if(!pendingRelation)return;const label=$('#relationName').value.trim();if(!label){$('#relationName').focus();return;}checkpoint();state.relations.push({id:uid(),...pendingRelation,label});pendingRelation=null;$('#relationDialog').close();save();render();updateRelated();};
+let quick=null;
+function finishQuick(){quick=null;$('#quickPad').hidden=true;$('#quickMatches').replaceChildren();}
+function startQuick(x,y){
+ const r=$('#board').getBoundingClientRect();x??=r.left+r.width/2;y??=r.top+r.height/2;
+ finishQuick();quick={id:null,point:boardPoint(x,y),chosen:new Map()};const pad=$('#quickPad');
+ pad.hidden=false;pad.style.left=Math.max(6,Math.min(x,innerWidth-pad.offsetWidth-8))+'px';
+ pad.style.top=Math.max(6,Math.min(y,innerHeight-290))+'px';$('#quickText').value='';$('#quickText').focus();
+}
+function quickParts(text){
+ const entries=[...new Set(state.nodes.filter(n=>n.id!==quick.id&&n.name).map(n=>n.name))].sort((a,b)=>b.length-a.length);
+ let html='',ids=[];for(let i=0;i<text.length;){if(text[i]==='@'){
+  const name=entries.find(v=>text.startsWith(v,i+1));if(name){const matches=state.nodes.filter(n=>n.id!==quick.id&&n.name===name);const id=quick.chosen.get(name)||(matches.length===1?matches[0].id:null);
+  if(id){html+='<a class="mention" contenteditable="false" data-ref="'+esc(id)+'">'+esc(name)+'</a>';ids.push(id);i+=name.length+1;continue;}}}
+  html+=esc(text[i++]);}return {html,ids};
+}
+function writeQuick(){
+ if(!quick)return;const input=$('#quickText'),text=input.value;
+ let n=node(quick.id);
+ if(!text.trim()){if(n){state.nodes=state.nodes.filter(v=>v!==n);quick.id=null;save();render();}$('#quickMatches').replaceChildren();return;}
+ if(!n){checkpoint();quick.id=uid();n=mk(quick.id,'note','',quick.point.x,quick.point.y,'',{inbox:true});state.nodes.push(n);}
+ const [title,...lines]=text.split('\n');n.name=title.trim()||'未命名靈感';n.importedMentions=quickParts(title).ids;n.body=quickParts(lines.join('\n')).html;
+ save();render();quickSuggestions();
+}
+function quickSuggestions(){
+ const input=$('#quickText'),box=$('#quickMatches');box.replaceChildren();if(!quick)return;
+ const end=input.selectionStart,m=input.value.slice(0,end).match(/@([^@\s]{0,50})$/);if(!m)return;
+ for(const n of state.nodes.filter(n=>n.id!==quick.id&&n.name.includes(m[1])).slice(0,6)){
+ const b=document.createElement('button');b.textContent=n.name+' · '+TYPES[n.type][0];b.onmousedown=e=>e.preventDefault();
+ b.onclick=()=>{quick.chosen.set(n.name,n.id);input.setRangeText('@'+n.name+' ',end-m[0].length,end,'end');input.focus();writeQuick();};box.append(b);}
+}
+$('#quickText').oninput=writeQuick;$('#quickText').onkeydown=e=>{if(e.isComposing)return;if(e.key==='Escape'||(e.key==='Enter'&&(e.ctrlKey||e.metaKey))){e.preventDefault();finishQuick();$('#board').focus();}};
+$('#quickDone').onclick=finishQuick;
+document.addEventListener('pointerdown',e=>{if(quick&&!$('#quickPad').contains(e.target))finishQuick();},true);
+function refreshInbox(){
+ const list=state.nodes.filter(n=>n.inbox);$('#inboxBtn').textContent='待整理 '+list.length;
+ if(!$('#inboxDialog').open)return;const rows=$('#inboxRows');rows.replaceChildren();
+ if(!list.length)rows.textContent='目前沒有待整理的靈感。';
+ for(const n of list){const div=document.createElement('div'),b=document.createElement('button'),sel=document.createElement('select');
+ b.textContent=n.name;b.onclick=()=>{$('#inboxDialog').close();openNode(n.id,true,true);};
+ sel.setAttribute('aria-label','整理「'+n.name+'」');sel.add(new Option('選擇分類…',''));for(const [k,v] of Object.entries(TYPES))sel.add(new Option(v[0],k));
+ sel.onchange=()=>{if(!sel.value)return;checkpoint();n.type=sel.value;n.status=STATUS[n.type]?.[0]||'';delete n.inbox;save();render();if(selected===n.id)renderInspector();toast('已整理為'+TYPES[n.type][0]);};
+ div.append(b,sel);rows.append(div);}
+}
+$('#inboxBtn').onclick=()=>{$('#inboxDialog').showModal();refreshInbox();};$('#closeInbox').onclick=()=>$('#inboxDialog').close();$('#quickNew').onclick=()=>{$('#inboxDialog').close();startQuick();};
 function showAdd(type='note',point=null){newType=type;addPoint=point;$('#newName').value='';renderTypeChoices();$('#addDialog').showModal();$('#newName').focus();}
 function renderTypeChoices(){$('#typeChoices').innerHTML=Object.entries(TYPES).map(([k,v])=>`<button type="button" data-type="${k}" class="${k===newType?'active':''}">${v[1]} ${v[0]}</button>`).join('');$('#typeChoices').querySelectorAll('button').forEach(b=>b.onclick=()=>{newType=b.dataset.type;renderTypeChoices();});}
 $('#createBtn').onclick=e=>{e.preventDefault();const name=$('#newName').value.trim();if(!name){$('#newName').focus();return;}checkpoint();const r=$('#board').getBoundingClientRect();const p=addPoint||boardPoint(r.left+r.width/2-100,r.top+r.height/2);const n=mk(uid(),newType,name,p.x,p.y);state.nodes.push(n);$('#addDialog').close();save();render();openNode(n.id);$('#bodyEditor').focus();};
@@ -186,7 +230,7 @@ let drag=null;
 $('#board').addEventListener('pointerdown',e=>{if(e.button!==0)return;const card=e.target.closest('.card');drag={id:card?.dataset.id,ref:e.target.closest('.mention')?.dataset.ref,sx:e.clientX,sy:e.clientY,x:card?node(card.dataset.id).x:view.x,y:card?node(card.dataset.id).y:view.y,moved:false};$('#board').setPointerCapture(e.pointerId);});
 $('#board').addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(!drag.moved&&Math.hypot(dx,dy)>5){drag.moved=true;if(drag.id&&!node(drag.id).pinned)checkpoint();}if(!drag.moved)return;if(drag.id){const n=node(drag.id);if(n.pinned)return;n.x=drag.x+dx/view.z;n.y=drag.y+dy/view.z;const el=$('#cards').querySelector(`[data-id="${CSS.escape(n.id)}"]`);el.style.left=n.x+'px';el.style.top=n.y+'px';renderEdges();}else{view.x=drag.x+dx;view.y=drag.y+dy;transform();}});
 $('#board').addEventListener('pointerup',()=>{if(!drag)return;if(drag.id){if(!drag.moved)pickCard((!connection&&drag.ref)||drag.id);else if(node(drag.id).pinned)toast('這張卡片已固定位置。');else save();}drag=null;});$('#board').addEventListener('pointercancel',()=>{if(drag?.moved&&drag.id)save();drag=null;});
-$('#board').addEventListener('dblclick',e=>{if(!e.target.closest('.card'))showAdd('note',boardPoint(e.clientX,e.clientY));});$('#board').addEventListener('keydown',e=>{if(e.key==='Delete'&&e.target.closest('.card')){e.preventDefault();deleteNode(e.target.closest('.card').dataset.id);return;}if(e.key==='Enter'&&e.target.closest('.card'))pickCard(e.target.closest('.card').dataset.id);});
+$('#board').addEventListener('dblclick',e=>{if(!e.target.closest('.card'))startQuick(e.clientX,e.clientY);});$('#board').addEventListener('keydown',e=>{if(e.key==='Delete'&&e.target.closest('.card')){e.preventDefault();deleteNode(e.target.closest('.card').dataset.id);return;}if(e.key==='Enter'&&e.target.closest('.card'))pickCard(e.target.closest('.card').dataset.id);});
 $('#board').addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.001),e.clientX,e.clientY);},{passive:false});$('#board').ondragover=e=>e.preventDefault();$('#board').ondrop=e=>{e.preventDefault();const card=e.target.closest('.card');if(card)uploadImage(e.dataTransfer.files[0],card.dataset.id);else toast('將圖片拖到人物或其他設定卡片上即可加入。');};
 function arrange(tree=false){
  checkpoint();const custom=tree&&state.nodes.some(n=>Object.hasOwn(n,'treeParent'));const movable=custom?state.nodes:state.nodes.filter(n=>n.type!=='note'&&!n.pinned),free=custom?[]:state.nodes.filter(n=>n.type==='note'||n.pinned);
@@ -225,7 +269,7 @@ function arrange(tree=false){
 function search(filter=null){const q=$('#search').value.trim().toLowerCase();const result=$('#searchResults');const found=state.nodes.filter(n=>(!filter||n.type===filter)&&(!q||n.name.toLowerCase().includes(q)||plain(resolvedBody(n)).toLowerCase().includes(q)));result.hidden=false;result.innerHTML=found.slice(0,30).map(n=>`<button data-result="${esc(n.id)}">${TYPES[n.type][1]} ${esc(n.name)}<small>${TYPES[n.type][0]}</small></button>`).join('')||'<div class="empty">還沒有符合的設定</div>';result.querySelectorAll('button').forEach(b=>b.onclick=()=>{openNode(b.dataset.result,true,true);result.hidden=true;$('#search').blur();});}
 $('#search').oninput=()=>search();$('#search').onfocus=()=>search();document.addEventListener('pointerdown',e=>{if(!e.target.closest('.search-wrap'))$('#searchResults').hidden=true;if(!e.target.closest('#mentionMenu')&&!e.target.closest('#bodyEditor')&&!e.target.closest('#linkSelection'))$('#mentionMenu').hidden=true;});
 function undo(redo=false){const src=redo?future:history,dst=redo?history:future;if(!src.length)return;dst.push(JSON.stringify(state));state=JSON.parse(src.pop());if(selected&&!node(selected))selected=null;save();render();if(selected)renderInspector();else closeInspector();toast(redo?'已重做':'已復原');}
-function resetStoryUI(){
+function resetStoryUI(){hideTermPreview();finishQuick();if($('#inboxDialog').open)$('#inboxDialog').close();
  history=[];future=[];nav=[];editorStart=null;mentionRange=null;pendingRelation=null;endConnection();closeInspector();
  $('#search').value='';$('#searchResults').hidden=true;
  view={x:20,y:0,z:1};transform();render();fit();
@@ -269,7 +313,7 @@ $('#newStoryForm').onsubmit=e=>{e.preventDefault();const name=$('#newStoryName')
 $('#undoBtn').onclick=()=>undo();$('#redoBtn').onclick=()=>undo(true);$('#addBtn').onclick=()=>showAdd();$('#arrangeBtn').onclick=()=>arrange(false);$('#treeBtn').onclick=()=>arrange(true);$('#connectBtn').onclick=()=>connection?endConnection():startConnection();$('#fitBtn').onclick=fit;$('#zoomIn').onclick=()=>zoom(1.2);$('#zoomOut').onclick=()=>zoom(1/1.2);$('#helpBtn').onclick=()=>$('#helpDialog').showModal();$('#closeHelp').onclick=()=>$('#helpDialog').close();$('#allBtn').onclick=()=>{closeInspector();fit();};$('#peopleBtn').onclick=()=>{$('#search').value='';search('character');};$('#ideasBtn').onclick=()=>{$('#search').value='';search('note');};$('#projectName').onfocus=checkpoint;$('#projectName').oninput=e=>{state.name=e.target.value;save();};
 $('#exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(state.name.replace(/[\\/:*?"<>|]/g,'_')||'織界')+'-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);toast('備份已匯出，包含設定、關係與圖片。');};
 $('#importBtn').onclick=()=>$('#importFile').click();$('#importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>50*1024*1024)throw Error('備份超過 50 MB');const parsed=JSON.parse(await f.text());if(parsed.otherStories){const imported=unpackLibrary(parsed);if(!confirm('將保護副本中的 '+imported.size+' 個劇本加入書架？現有劇本會保留。'))return;stories.set(activeStory,state);let first;for(const world of imported.values()){const id=uid();first??=id;stories.set(id,world);}switchStory(first);save();return;}const incoming=validate(parsed);delete incoming.primaryStoryId;if(!confirm(`匯入「${incoming.name}」的 ${incoming.nodes.length} 筆設定？這會取代目前白板，建議先匯出目前內容。`))return;checkpoint();state=incoming;nav=[];closeInspector();save();render();fit();toast('備份已載入。');}catch(err){toast('無法匯入：'+err.message);}finally{e.target.value='';}};
-document.addEventListener('keydown',e=>{const editing=e.target.matches('input,textarea,select,[contenteditable]');if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search').focus();}if(e.key==='Escape'){endConnection();$('#mentionMenu').hidden=true;$('#searchResults').hidden=true;}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!editing){e.preventDefault();undo(e.shiftKey);}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'&&!editing){e.preventDefault();undo(true);}if(e.key==='n'&&!editing&&!document.querySelector('dialog[open]'))showAdd();});
+document.addEventListener('keydown',e=>{const editing=e.target.matches('input,textarea,select,[contenteditable]');if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search').focus();}if(e.key==='Escape'){endConnection();$('#mentionMenu').hidden=true;$('#searchResults').hidden=true;}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!editing){e.preventDefault();undo(e.shiftKey);}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'&&!editing){e.preventDefault();undo(true);}if(e.key==='n'&&!editing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!document.querySelector('dialog[open]'))startQuick();});
 window.addEventListener('beforeunload',()=>persist());
 window.addEventListener('pagehide',()=>{flushVersion();persist();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){flushVersion();persist();}});
@@ -284,3 +328,113 @@ window.worldluz={
  latestBackup:async()=>database?(await readLocal('safety-backups'))?.[0]:JSON.parse(localStorage.getItem(KEY+'-backup')||'null')
 };
 (async()=>{try{database=await openDatabase();const [saved,meta]=await Promise.all([readLocal('current'),readLocal('cloud-meta')]);if(saved){state=loadLibrary(saved);cloudMeta=meta||{...cloudMeta,edited:true,dirty:true};}}catch(e){database=null;try{cloudMeta=JSON.parse(localStorage.getItem(KEY+'-meta')||'null')||{...cloudMeta,edited:!!localStorage.getItem(KEY)};}catch{}}storageReady=true;baseline=structuredClone(librarySnapshot());render();fit();if(loadFailed)toast('舊版資料無法讀取，請匯入備份。');save(false);readyResolve();})();
+// Automatic references are derived for display, leaving the author's text editable.
+function termIndex() {
+ const entries=new Map();
+ for(const n of state.nodes) {
+  const names=[n.name,...String(n.aliases||'').split(/[,，、\n]/)].map(s=>s.trim()).filter(Boolean);
+  for(const name of names) {
+   if(!entries.has(name))entries.set(name,[]);
+   if(!entries.get(name).includes(n.id))entries.get(name).push(n.id);
+  }
+ }
+ return entries;
+}
+function termMatches(text,self,index=termIndex()) {
+ const names=[...index.keys()].sort((a,b)=>b.length-a.length);
+ if(!names.length)return [];
+ const pattern=new RegExp(names.map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'gu');
+ const matches=[];
+ for(const m of text.matchAll(pattern)) {
+  // Latin names match whole words; Chinese names work inside ordinary sentences.
+  const before=text[m.index-1]||'',after=text[m.index+m[0].length]||'';
+  if((/^[\w]/.test(m[0])&&/[\w]/.test(before))||(/[\w]$/.test(m[0])&&/[\w]/.test(after)))continue;
+  const ids=index.get(m[0]);
+  if(ids.length===1&&ids[0]!==self)matches.push({start:m.index,end:m.index+m[0].length,id:ids[0],label:m[0]});
+ }
+ return matches;
+}
+function decorateTerms(root,self) {
+ const index=termIndex();
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ const texts=[];while(walker.nextNode())texts.push(walker.currentNode);
+ for(const text of texts) {
+  if(text.parentElement?.closest('a'))continue;
+  const matches=termMatches(text.textContent,self,index);if(!matches.length)continue;
+  const fragment=document.createDocumentFragment();let cursor=0;
+  for(const match of matches) {
+   fragment.append(text.textContent.slice(cursor,match.start));
+   const a=document.createElement('a');a.className='mention automatic-term';a.dataset.ref=match.id;a.tabIndex=0;a.textContent=match.label;
+   fragment.append(a);cursor=match.end;
+  }
+  fragment.append(text.textContent.slice(cursor));text.replaceWith(fragment);
+ }
+}
+function organizationCycle(id,parent) {
+ const seen=new Set([id]);
+ while(parent){if(seen.has(parent))return true;seen.add(parent);parent=node(parent)?.organization;}
+ return false;
+}
+function termContext(n) {
+ return [['continent','大陸'],['town','城鎮'],['organization','隸屬'],['location','所在地']]
+  .filter(([key])=>node(n[key])).map(([key,label])=>label+' · '+node(n[key]).name).join('　');
+}
+function mountTermFields(n) {
+ const fields=document.createElement('div');fields.className='term-fields';
+ fields.innerHTML='<label>別名<input data-term-field="aliases" aria-label="別名" placeholder="以逗號分隔，例如小艾、繪圖師" value="'+esc(n.aliases||'')+'"></label><label>分類<input data-term-field="category" aria-label="分類" placeholder="例如主角、敵對勢力、王室" value="'+esc(n.category||'')+'"></label><label>備註<textarea data-term-field="memo" aria-label="備註" placeholder="身分、職位、所屬派系，或需要留意的設定">'+esc(n.memo||'')+'</textarea></label>';
+ $('#inspector .field-grid').after(fields);
+ for(const input of fields.querySelectorAll('[data-term-field]')) {
+  input.onfocus=checkpoint;
+  input.oninput=()=>{n[input.dataset.termField]=input.value;save();renderCards();renderEdges();updateRelated();};
+ }
+}
+function renderGlossary() {
+ const query=$('#glossarySearch').value.trim().toLocaleLowerCase();const type=$('#glossaryType').value;
+ const list=state.nodes.filter(n=>(!type||n.type===type)&&[n.name,n.aliases,n.category,n.memo,termContext(n)].join(' ').toLocaleLowerCase().includes(query));
+ $('#glossaryRows').innerHTML=list.map(n=>'<button class="glossary-row" data-term-open="'+esc(n.id)+'">'+(n.image?'<img src="'+n.image+'" alt="'+esc(n.name)+'" loading="lazy">':'<span class="term-icon">'+TYPES[n.type][1]+'</span>')+'<span><strong>'+esc(n.name)+'</strong><small>'+esc([TYPES[n.type][0],n.category,termContext(n)].filter(Boolean).join(' · '))+'</small><span>'+esc(n.memo||'')+'</span></span></button>').join('')||'<p class="empty">沒有符合的詞條，可以新增一筆。</p>';
+}
+$('#glossaryType').insertAdjacentHTML('beforeend',Object.entries(TYPES).map(([key,value])=>'<option value="'+key+'">'+value[0]+'</option>').join(''));
+$('#glossaryBtn').onclick=()=>{renderGlossary();$('#glossaryDialog').showModal();$('#glossarySearch').focus();};
+$('#closeGlossary').onclick=()=>$('#glossaryDialog').close();
+$('#glossarySearch').oninput=renderGlossary;$('#glossaryType').onchange=renderGlossary;
+$('#newTerm').onclick=()=>{$('#glossaryDialog').close();showAdd('character');};
+$('#glossaryRows').onclick=e=>{const row=e.target.closest('[data-term-open]');if(row){$('#glossaryDialog').close();openNode(row.dataset.termOpen,true,true);}};
+var previewId='',previewTimer;
+function hideTermPreview(){clearTimeout(previewTimer);$('#termPreview').hidden=true;previewId='';}
+function showTermPreview(id,rect) {
+ const n=node(id);if(!n)return;
+ const preview=$('#termPreview');clearTimeout(previewTimer);
+ if(previewId!==id||preview.hidden) {
+  preview.innerHTML=(n.image?'<img class="term-cover" src="'+n.image+'" alt="'+esc(n.name)+'">':'')+'<div class="term-preview-content"><strong>'+esc(n.name)+'</strong><small>'+esc([TYPES[n.type][0],n.category,n.status].filter(Boolean).join(' · '))+'</small><p>'+esc(termContext(n))+'</p><div class="term-full-body">'+sanitize(resolvedBody(n,false))+'</div>'+(n.memo?'<p><b>備註</b><br>'+esc(n.memo)+'</p>':'')+'<button data-preview-open="'+esc(n.id)+'">開啟與編輯</button></div>';
+  previewId=id;preview.hidden=false;
+ }
+ const below=innerHeight-rect.bottom-16,above=rect.top-16;
+ preview.style.maxHeight=Math.max(100,Math.min(innerHeight*.7,Math.max(below,above)))+'px';
+ const width=preview.offsetWidth,height=preview.offsetHeight;
+ preview.style.left=Math.max(8,Math.min(innerWidth-width-8,rect.left))+'px';
+ preview.style.top=Math.max(8,below>=height?rect.bottom+8:rect.top-height-8)+'px';
+}
+function editorTermAt(e) {
+ const editor=e.target.closest('#bodyEditor');if(!editor)return null;
+ const range=document.caretRangeFromPoint?.(e.clientX,e.clientY);const text=range?.startContainer;
+ if(text?.nodeType!==3||!editor.contains(text))return null;
+ for(const match of termMatches(text.textContent,selected)) {
+  if(range.startOffset<match.start||range.startOffset>match.end)continue;
+  const word=document.createRange();word.setStart(text,match.start);word.setEnd(text,match.end);
+  const rect=[...word.getClientRects()].find(r=>e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom);
+  if(rect)return {id:match.id,rect};
+ }
+ return null;
+}
+document.addEventListener('pointermove',e=>{
+ if(e.target.closest('#termPreview')){clearTimeout(previewTimer);return;}
+ const link=e.target.closest('[data-ref]');
+ const hit=link?{id:link.dataset.ref,rect:link.getBoundingClientRect()}:editorTermAt(e);
+ if(hit){showTermPreview(hit.id,hit.rect);return;}
+ clearTimeout(previewTimer);previewTimer=setTimeout(hideTermPreview,180);
+});
+document.addEventListener('focusin',e=>{const link=e.target.closest('[data-ref]');if(link)showTermPreview(link.dataset.ref,link.getBoundingClientRect());});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTermPreview();});
+document.addEventListener('scroll',e=>{if(!$('#termPreview').contains(e.target))hideTermPreview();},true);
+document.addEventListener('click',e=>{const button=e.target.closest('[data-preview-open]');if(button){hideTermPreview();openNode(button.dataset.previewOpen,true,true);}});
+$('#termPreview').addEventListener('pointerleave',hideTermPreview);

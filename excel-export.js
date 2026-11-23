@@ -59,6 +59,8 @@ async function report(X,story,edges,bodies){
    chunks.forEach((chunk,i)=>{const r=row(ws,[n.name,TYPES[n.type][0],n.status||'',name(n.continent),name(n.town),name(n.organization),name(n.location),chunk.paragraph,chunk.part,chunk.text,n.id]);if(i===0)where.set(n.id,{tab,row:r.number});const len=Array.from(chunk.text).length;r.height=Math.min(400,Math.max(28,21*(1+Math.ceil(len/38))));});
   }
  }
+ const terms=sheet('詞條資料',['設定 ID','別名','分類','備註'],[42,36,30,84]);
+ for(const n of story.nodes)row(terms,[n.id,n.aliases||'',n.category||'',n.memo||'']);
  const hierarchy=sheet('樹狀結構',['設定 ID','名稱','上層 ID'],[42,32,42]);const parents=new Map();
  for(const n of story.nodes){let parent=('treeParent' in n)?n.treeParent:(n.organization||n.town||n.continent||'');if(!byId.has(parent))parent='';parents.set(n.id,parent);}
  for(const n of story.nodes){let id=n.id;const seen=new Set();while(id){if(seen.has(id)){parents.set(n.id,'');break;}seen.add(id);id=parents.get(id);}row(hierarchy,[n.id,n.name,parents.get(n.id)]);}
@@ -96,6 +98,7 @@ async function readTree(file){
  if(!nodes.size||nodes.size>10000)throw Error('需要 1 至 10000 張設定卡。');
  const order=m=>[...m].sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
  for(const [id,n] of nodes)n.body=esc(order(paragraphMap.get(id)).map(parts=>order(parts).join('')).join('\n'));
+ for(const r of rows('詞條資料',['設定 ID','別名','分類','備註'],false)){const n=nodes.get(r['設定 ID'].trim());if(!n)throw Error('詞條資料的設定 ID 不存在');n.aliases=r['別名'];n.category=r['分類'];n.memo=r['備註'];}
  const ordered=[],seen=new Set();
  for(const r of rows('樹狀結構',['設定 ID','上層 ID'])){
   const id=r['設定 ID'].trim(),parent=r['上層 ID'].trim();
