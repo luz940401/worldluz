@@ -92,7 +92,7 @@ async function showVersions(){
  }catch{toast('讀取版本失敗。');}};}
  }catch{area.textContent='暫時無法讀取本機備份。';}
 }
-function save(mark=true){if(mark){queueVersion();cloudMeta.edited=true;cloudMeta.dirty=true;for(const notify of changeListeners)notify();}clearTimeout(saveTimer);$('#saveState').textContent='儲存中…';saveTimer=setTimeout(persist,180);}
+function save(mark=true){window.worldTimeline?.refresh();if(mark){queueVersion();cloudMeta.edited=true;cloudMeta.dirty=true;for(const notify of changeListeners)notify();}clearTimeout(saveTimer);$('#saveState').textContent='儲存中…';saveTimer=setTimeout(persist,180);}
 function toast(msg){$('#toast').textContent=msg;$('#toast').style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').style.display='none',3500);}
 function node(id){return state.nodes.find(n=>n.id===id);}
 function plain(html){const d=document.createElement('div');d.innerHTML=html;return d.textContent||'';}
@@ -101,7 +101,7 @@ function resolvedBody(n,automatic=true){const t=document.createElement('template
 function allLinks(){let out=state.relations.map(r=>({...r,formal:true}));for(const n of state.nodes){if(n.treeParent&&node(n.treeParent))out.push({id:'tree:'+n.id,from:n.treeParent,to:n.id,label:'樹狀分支',tree:true});for(const [field,label] of [['continent','位於'],['town','出生／所在城鎮'],['organization','隸屬'],['location','目前所在地']])if(n[field]&&node(n[field])&&n[field]!==n.id)out.push({id:n.id+field,from:n.id,to:n[field],label,field});for(const r of refs(n))if(node(r)&&r!==n.id)out.push({id:n.id+r,from:n.id,to:r,label:'提及',mention:true});}return out;}
 function connected(id){const result=new Set([id]);allLinks().forEach(r=>{if(r.from===id)result.add(r.to);if(r.to===id)result.add(r.from);});return result;}
 let focusRelations=false;
-function render(){refreshInbox();renderCards();renderEdges();renderRegions();$('#count').textContent=`${state.nodes.length} 筆設定 · ${state.relations.length} 條關係`;$('#projectName').value=state.name;updateUndo();}
+function render(){window.worldTimeline?.refresh();refreshInbox();renderCards();renderEdges();renderRegions();$('#count').textContent=`${state.nodes.length} 筆設定 · ${state.relations.length} 條關係`;$('#projectName').value=state.name;updateUndo();}
 function renderCards(){const links=allLinks();const visible=focusRelations&&selected?connected(selected):null;$('#cards').innerHTML=state.nodes.map(n=>{const t=TYPES[n.type];return `<article tabindex="0" role="button" aria-label="開啟 ${esc(n.name)}" class="card ${n.type==='note'?'note':''} ${n.id===selected?'selected':''} ${visible&&!visible.has(n.id)?'dim':''}" data-id="${esc(n.id)}" style="left:${n.x}px;top:${n.y}px;--tone:${t[2]}"><div class="card-top">${n.image?`<img alt="${esc(n.name)}" src="${n.image}">`:''}${n.pinned?'<span class="pin">固定</span>':''}<span class="type">${t[1]} ${t[0]}</span><h3>${esc(n.name||'未命名')}</h3></div><div class="desc">${resolvedBody(n)||'點開，開始寫下這段設定…'}</div><div class="card-footer"><span>${esc(n.status||node(n.organization)?.name||node(n.continent)?.name||'自由設定')}</span><span>${links.filter(r=>r.from===n.id||r.to===n.id).length} 個連結 ↗</span></div></article>`;}).join('');}
 function renderEdges(){const seen=new Set();$('#edges').innerHTML=allLinks().filter(r=>{if(r.mention&&!focusRelations)return false;const key=[r.from,r.to].sort().join(':');if(seen.has(key))return false;seen.add(key);return true;}).map(r=>{const a=node(r.from),b=node(r.to);if(!a||!b)return '';const ax=a.x+112,ay=a.y+85,bx=b.x+112,by=b.y+85,mid=(ax+bx)/2;const dim=focusRelations&&selected&&r.from!==selected&&r.to!==selected;return `<g class="${dim?'edge-group-dim':''}"><path class="edge ${dim?'dim':''}" d="M ${ax} ${ay} C ${mid} ${ay},${mid} ${by},${bx} ${by}" ${r.mention?'stroke-dasharray="4 5"':''}/>${r.formal||focusRelations?`<text class="relation-text" x="${mid}" y="${(ay+by)/2-8}" text-anchor="middle" opacity="${dim?.15:1}">${esc(r.label)}</text>`:''}</g>`;}).join('');}
 function renderRegions(){$('#regions').innerHTML=(state.regions||[]).map(r=>`<div class="region" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px"><strong>${esc(r.name)}</strong><small>${esc(r.subtitle)}</small></div>`).join('');}
@@ -269,7 +269,7 @@ function arrange(tree=false){
 function search(filter=null){const q=$('#search').value.trim().toLowerCase();const result=$('#searchResults');const found=state.nodes.filter(n=>(!filter||n.type===filter)&&(!q||n.name.toLowerCase().includes(q)||plain(resolvedBody(n)).toLowerCase().includes(q)));result.hidden=false;result.innerHTML=found.slice(0,30).map(n=>`<button data-result="${esc(n.id)}">${TYPES[n.type][1]} ${esc(n.name)}<small>${TYPES[n.type][0]}</small></button>`).join('')||'<div class="empty">還沒有符合的設定</div>';result.querySelectorAll('button').forEach(b=>b.onclick=()=>{openNode(b.dataset.result,true,true);result.hidden=true;$('#search').blur();});}
 $('#search').oninput=()=>search();$('#search').onfocus=()=>search();document.addEventListener('pointerdown',e=>{if(!e.target.closest('.search-wrap'))$('#searchResults').hidden=true;if(!e.target.closest('#mentionMenu')&&!e.target.closest('#bodyEditor')&&!e.target.closest('#linkSelection'))$('#mentionMenu').hidden=true;});
 function undo(redo=false){const src=redo?future:history,dst=redo?history:future;if(!src.length)return;dst.push(JSON.stringify(state));state=JSON.parse(src.pop());if(selected&&!node(selected))selected=null;save();render();if(selected)renderInspector();else closeInspector();toast(redo?'已重做':'已復原');}
-function resetStoryUI(){hideTermPreview();finishQuick();if($('#inboxDialog').open)$('#inboxDialog').close();
+function resetStoryUI(){window.worldTimeline?.reset();hideTermPreview();finishQuick();if($('#inboxDialog').open)$('#inboxDialog').close();
  history=[];future=[];nav=[];editorStart=null;mentionRange=null;pendingRelation=null;endConnection();closeInspector();
  $('#search').value='';$('#searchResults').hidden=true;
  view={x:20,y:0,z:1};transform();render();fit();
@@ -438,3 +438,122 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTermPreview();})
 document.addEventListener('scroll',e=>{if(!$('#termPreview').contains(e.target))hideTermPreview();},true);
 document.addEventListener('click',e=>{const button=e.target.closest('[data-preview-open]');if(button){hideTermPreview();openNode(button.dataset.previewOpen,true,true);}});
 $('#termPreview').addEventListener('pointerleave',hideTermPreview);
+
+/* World chronology. Dates are derived from prose; corrections stay with their source. */
+'use strict';
+(()=>{
+ const panel=$('#timelinePanel');
+ let refreshTimer,filter='',editing=null;
+ const calendars=()=>Array.isArray(state.calendars)?state.calendars:[];
+ const escapePattern=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ const year=s=>s==='元'?1:Number(s.replace(/[０-９]/g,c=>String(c.charCodeAt(0)-65248)));
+ function textOf(html){const el=document.createElement('div');el.innerHTML=html||'';el.querySelectorAll('br').forEach(n=>n.replaceWith('\n'));el.querySelectorAll('p,div,li').forEach(n=>n.append('\n'));return el.textContent;}
+ function offsets(){
+  const result=new Map();let offset=0;
+  for(const [i,c] of calendars().entries()){
+   if(i){const previous=calendars()[i-1];if(!Number.isInteger(previous.end))break;offset+=previous.end-previous.start+(c.join==='same'?0:1);}
+   result.set(c.name,offset-c.start);
+  }
+  return result;
+ }
+ function calendarName(value){if(!value)return '';return calendars().map(c=>c.name).sort((a,b)=>b.length-a.length).find(name=>value.endsWith(name))||value.replace(/^(?:發生於|發生在|時間為|時間是|直到|到了|於|在|約)+/u,'');}
+ function extract(){
+  const entries=[],known=calendars().map(c=>escapePattern(c.name)).sort((a,b)=>b.length-a.length);
+  const calendar=known.length?'(?:'+known.join('|')+'|[\\p{L}]{1,12}歷)':'[\\p{L}]{1,12}歷';
+  const number='(?:元|[0-9０-９]+)';
+  const pattern=new RegExp('(?<approx>約\\s*)?(?<calendar>'+calendar+')\\s*(?<year>'+number+')\\s*年(?:\\s*(?:至|到|[-—～~])\\s*(?:(?<endCalendar>'+calendar+')\\s*)?(?<end>'+number+')\\s*年)?','gu');
+  const relative=/(?:[一二三四五六七八九十百\d]+年[後前]|同年(?:春天|夏天|秋天|冬天|春|夏|秋|冬)?|翌年|隔年)/gu;
+  for(const n of state.nodes){
+   const counts=new Map();
+   for(const [field,content] of [['name',n.name],['body',textOf(n.body)],['memo',n.memo||'']]){
+    const sentences=String(content).split(/(?<=[。！？\n])/u);
+    for(const sentence of sentences){
+     const matches=[...sentence.matchAll(pattern),...sentence.matchAll(relative)].sort((a,b)=>a.index-b.index);
+     for(const match of matches){
+      const signature=JSON.stringify([field,sentence,match[0]]),occurrence=counts.get(signature)||0;counts.set(signature,occurrence+1);
+      const key=signature+':'+occurrence;
+      const g=match.groups;
+      const entry={key,nodeId:n.id,field,quote:sentence.trim(),label:match[0],calendar:calendarName(g?.calendar),year:g?year(g.year):null,end:g?.end?year(g.end):null,endCalendar:calendarName(g?.endCalendar||g?.calendar),approx:!!g?.approx,kind:'事件',relative:!g};
+      const override=n.timelineOverrides?.[key];
+      if(override&&typeof override==='object')Object.assign(entry,override,{key,nodeId:n.id,field,quote:sentence.trim(),label:match[0]});
+      entries.push(entry);
+     }
+    }
+   }
+  }
+  return entries;
+ }
+ function assess(entry,map){
+  const issues=[],c=calendars().find(c=>c.name===entry.calendar);
+  if(entry.year===null||entry.year==='')issues.push('相對時間尚未定位，請指定曆法與年份');
+  else if(!c)issues.push('尚未設定此曆法的銜接');
+  else if(!map.has(c.name))issues.push('前一曆法缺少結束年份，暫時無法跨曆法排序');
+  if(c&&Number.isFinite(entry.year)&&(entry.year<c.start||(Number.isInteger(c.end)&&entry.year>c.end)))issues.push('年份超出曆法範圍');
+  let sort=map.has(entry.calendar)&&Number.isFinite(entry.year)?map.get(entry.calendar)+entry.year:null;
+  if(entry.end!==null&&entry.end!==''){
+   const endCalendar=entry.endCalendar||entry.calendar,endC=calendars().find(c=>c.name===endCalendar);
+   if(!endC||!map.has(endCalendar))issues.push('結束時間的曆法尚未銜接');
+   else {if(entry.end<endC.start||(Number.isInteger(endC.end)&&entry.end>endC.end))issues.push('結束年份超出曆法範圍');if(sort!==null&&map.get(endCalendar)+entry.end<sort)issues.push('結束時間早於開始時間');}
+  }
+  return {...entry,sort,issues};
+ }
+ function dateLabel(e){return (e.approx?'約 ':'')+(e.calendar||'時間待定')+' '+(e.year??'')+(e.year!==null?' 年':'')+(e.end!==null&&e.end!==''?' 至 '+(e.endCalendar||e.calendar)+' '+e.end+' 年':'');}
+ function render(){
+  if(panel.hidden)return;
+  const map=offsets(),entries=extract().map(e=>assess(e,map));
+  const relevant=e=>!filter||e.nodeId===filter||refs(node(e.nodeId)).includes(filter);
+  const active=entries.filter(e=>!e.excluded&&relevant(e)).sort((a,b)=>(a.sort??Infinity)-(b.sort??Infinity)||a.calendar.localeCompare(b.calendar)||a.nodeId.localeCompare(b.nodeId));
+  const pending=active.filter(e=>e.issues.length).length;
+  panel.innerHTML='<div class="dialog-head"><h2>世界年表</h2><button id="closeTimeline" aria-label="關閉年表">✕</button></div><div class="timeline-actions"><button id="calendarSettings">曆法設定</button><button id="addTimePoint">＋ 時間點</button></div><select id="timelineFilter" aria-label="年表篩選"><option value="">整個劇本</option>'+state.nodes.map(n=>'<option value="'+esc(n.id)+'" '+(filter===n.id?'selected':'')+'>'+esc(n.name)+'</option>').join('')+'</select><p class="timeline-status">'+active.length+' 個時間點 · '+pending+' 項待確認</p><p class="timeline-help">依年份排列。同年事件先後未定；可由原文補充。回憶、預言、傳聞會保留標示。</p>';
+  if(!calendars().length)panel.insertAdjacentHTML('beforeend','<p class="timeline-warning">先設定曆法順序與銜接，才能排列跨曆法的時間。</p>');
+  let previous='';
+  for(const e of active){
+   const group=e.sort===null?'待定位':String(e.sort);
+   if(group!==previous){const h=document.createElement('h3');h.className='timeline-year';h.textContent=e.sort===null?'時間待定位':dateLabel({...e,end:null});panel.append(h);previous=group;}
+   const item=document.createElement('article');item.className='timeline-item';
+   item.innerHTML='<strong>'+esc(dateLabel(e))+'</strong><small>'+esc(e.kind)+(e.corrected?' · 已手動修正':'')+'</small><button class="timeline-source">'+esc(node(e.nodeId).name)+'</button><p>'+esc(e.quote)+'</p>'+e.issues.map(issue=>'<p class="timeline-warning">'+esc(issue)+'</p>').join('')+'<button class="timeline-edit">修正／標記</button>';
+   item.querySelector('.timeline-source').onclick=()=>openSource(e);
+   item.querySelector('.timeline-edit').onclick=()=>editEntry(e);
+   panel.append(item);
+  }
+  if(!active.length)panel.insertAdjacentHTML('beforeend','<p>寫下「格蘭歷 110 年」等時間，年表便會列出對應原句。也可以先新增時間點。</p>');
+  const excluded=entries.filter(e=>e.excluded&&relevant(e));
+  if(excluded.length){const details=document.createElement('details');details.innerHTML='<summary>已排除 '+excluded.length+' 筆</summary>';for(const e of excluded){const b=document.createElement('button');b.textContent=node(e.nodeId).name+' · '+e.label+'（恢復）';b.onclick=()=>{checkpoint();delete node(e.nodeId).timelineOverrides[e.key];save();render();};details.append(b);}panel.append(details);}
+  $('#closeTimeline').onclick=()=>panel.hidden=true;$('#calendarSettings').onclick=openCalendars;$('#addTimePoint').onclick=addPoint;
+  $('#timelineFilter').onchange=e=>{filter=e.target.value;render();};
+ }
+ function openSource(e){
+  openNode(e.nodeId,true,true);
+  const editor=e.field==='name'?$('#nodeName'):e.field==='memo'?$('#inspector [data-term-field="memo"]'):$('#bodyEditor');
+  editor.scrollIntoView({block:'center'});editor.focus();
+  if(editor.setSelectionRange){const at=editor.value.indexOf(e.label);if(at>=0)editor.setSelectionRange(at,at+e.label.length);return;}
+  const walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT);while(walker.nextNode()){const t=walker.currentNode,at=t.textContent.indexOf(e.label);if(at<0)continue;const range=document.createRange();range.setStart(t,at);range.setEnd(t,at+e.label.length);getSelection().removeAllRanges();getSelection().addRange(range);t.parentElement.scrollIntoView({block:'center'});break;}
+ }
+ function dialog(id,html){let d=$('#'+id);if(!d){d=document.createElement('dialog');d.id=id;document.body.append(d);}d.innerHTML=html;d.showModal();return d;}
+ function openCalendars(){
+  const d=dialog('calendarDialog','<form id="calendarForm"><div class="dialog-head"><h2>曆法設定</h2><button type="button" id="closeCalendars">✕</button></div><p>按由早到晚排列。下一套曆法可在前一套的最後一年改元，或於下一年開始。元年以 1 表示。</p><div id="calendarRows"></div><button type="button" id="addCalendar">＋ 新增曆法</button><p id="calendarError" role="alert"></p><button class="primary">儲存曆法</button></form>');
+  function row(c={name:'',start:1,end:null,join:'next'}){
+   const el=document.createElement('fieldset');el.className='calendar-row';el.innerHTML='<label>曆法名稱<input name="name" required value="'+esc(c.name)+'" placeholder="例如格蘭歷"></label><label>起始年<input name="start" type="number" min="0" step="1" required value="'+esc(c.start)+'"></label><label>最後一年<input name="end" type="number" min="0" step="1" value="'+esc(c.end??'')+'" placeholder="仍在使用可留空"></label><label>接續前一曆法<select name="join"><option value="next">下一年開始</option><option value="same">同一年改曆</option></select></label><div><button type="button" data-up>↑ 提前</button><button type="button" data-remove>移除</button></div>';el.querySelector('[name=join]').value=c.join;el.querySelector('[data-up]').onclick=()=>{if(el.previousElementSibling)el.before(el.previousElementSibling);};el.querySelector('[data-remove]').onclick=()=>el.remove();$('#calendarRows').append(el);
+  }
+  calendars().forEach(row);if(!calendars().length)row();$('#addCalendar').onclick=()=>row();$('#closeCalendars').onclick=()=>d.close();
+  $('#calendarForm').onsubmit=e=>{e.preventDefault();const list=[...d.querySelectorAll('.calendar-row')].map(r=>({name:r.querySelector('[name=name]').value.trim(),start:Number(r.querySelector('[name=start]').value),end:r.querySelector('[name=end]').value===''?null:Number(r.querySelector('[name=end]').value),join:r.querySelector('[name=join]').value}));
+   const invalid=list.some((c,i)=>!c.name||!Number.isSafeInteger(c.start)||c.start<0||(c.end!==null&&(!Number.isSafeInteger(c.end)||c.end<c.start))||(i<list.length-1&&c.end===null));
+   if(invalid||new Set(list.map(c=>c.name)).size!==list.length){$('#calendarError').textContent='名稱須唯一，年份須為非負整數；有後續曆法時，請填最後一年，且不得早於起始年。';return;}
+   checkpoint();state.calendars=list;save();d.close();render();};
+ }
+ function editEntry(entry){
+  editing={entry,story:activeStory};
+  const d=dialog('timeEditDialog','<form id="timeEditForm"><div class="dialog-head"><h2>修正時間點</h2><button type="button" id="closeTimeEdit">✕</button></div><p>'+esc(entry.quote)+'</p><label>曆法<input name="calendar" required value="'+esc(entry.calendar)+'" list="calendarNames"></label><datalist id="calendarNames">'+calendars().map(c=>'<option value="'+esc(c.name)+'">').join('')+'</datalist><label>開始年<input name="year" type="number" min="0" step="1" required value="'+esc(entry.year??'')+'"></label><label>結束曆法<input name="endCalendar" value="'+esc(entry.endCalendar)+'" list="calendarNames"></label><label>結束年（可留空）<input name="end" type="number" min="0" step="1" value="'+esc(entry.end??'')+'"></label><label><input name="approx" type="checkbox" '+(entry.approx?'checked':'')+'> 約略時間</label><label>內容性質<select name="kind">'+['事件','回憶','預言','傳聞','刻意設定'].map(k=>'<option>'+k+'</option>').join('')+'</select></label><p>修正會套用到年表，原文可由來源連結編輯。原句修改後會重新辨識時間。相對時間請先確認參照事件，再填年份。</p><div class="timeline-actions"><button class="primary">儲存修正</button><button type="button" id="excludeTime">排除這筆</button><button type="button" id="restoreTime">恢復自動辨識</button></div></form>');
+  d.querySelector('[name=kind]').value=entry.kind;$('#closeTimeEdit').onclick=()=>d.close();
+  function commit(value){if(editing.story!==activeStory||!node(entry.nodeId)){d.close();return;}checkpoint();const n=node(entry.nodeId);n.timelineOverrides??={};if(value)n.timelineOverrides[entry.key]=value;else delete n.timelineOverrides[entry.key];save();d.close();render();}
+  $('#excludeTime').onclick=()=>commit({excluded:true});$('#restoreTime').onclick=()=>commit(null);
+  $('#timeEditForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);commit({calendar:f.get('calendar').trim(),year:Number(f.get('year')),endCalendar:f.get('endCalendar').trim()||f.get('calendar').trim(),end:f.get('end')===''?null:Number(f.get('end')),approx:f.has('approx'),kind:f.get('kind'),relative:false,corrected:true});};
+ }
+ function addPoint(){
+  const d=dialog('newTimeDialog','<form id="newTimeForm"><div class="dialog-head"><h2>新增時間點</h2><button type="button" id="closeNewTime">✕</button></div><label>事件名稱<input name="title" required placeholder="主角離開故鄉"></label><label>曆法<input name="calendar" required placeholder="格蘭歷"></label><label>年份<input name="year" required type="number" min="0" step="1" value="1"></label><button class="primary">新增事件</button></form>');
+  d.querySelector('[name=calendar]').value=calendars().at(-1)?.name||'';$('#closeNewTime').onclick=()=>d.close();
+  $('#newTimeForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);checkpoint();const n=mk(uid(),'event',f.get('title').trim(),120,120,esc(f.get('calendar').trim()+' '+f.get('year')+' 年，'+f.get('title').trim()+'。'));state.nodes.push(n);save();d.close();window.worldTimeline.refresh();renderCards();openNode(n.id,true,true);};
+ }
+ window.worldTimeline={extract,offsets,assess,refresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(render,200);},reset(){filter='';for(const id of ['calendarDialog','timeEditDialog','newTimeDialog'])$('#'+id)?.close();this.refresh();}};
+ $('#timelineBtn').onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden)render();};
+})();
