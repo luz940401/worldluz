@@ -28,3 +28,6 @@ header,.rail,#inspector,dialog{background:#fffcf7}button,.search-wrap,.card,.can
 #inspector .section-title{flex-wrap:wrap;gap:6px}#inspector .section-title small{font-size:12px}
 .toolbar{flex-wrap:wrap}.toolbar>button[hidden]{display:none}
 @media(max-width:800px){#inspector,#inspector.expanded{position:absolute;top:72px;right:0;bottom:0;width:min(600px,94vw);max-width:94vw;padding:0 18px 18px}#bodyEditor{min-height:240px;height:44dvh}}
+
+.card{display:flex;flex-direction:column}.card.note{transform:none}.card-top,.card-actions,.card-footer{flex-shrink:0}.card-actions{display:flex;gap:6px;padding:0 16px 10px}.card-actions button{padding:4px 7px;font-size:12px}.card.sized .desc{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}.card.collapsed .desc{display:none}.card-footer{margin-top:auto;padding-right:28px}.card-resize{position:absolute;right:0;bottom:0;width:26px;height:26px;text-align:right;padding:5px;color:#a9774d;cursor:nwse-resize;touch-action:none}.card.sized .card-top{padding-top:12px}.card.sized h3{margin-top:5px}
+#bodyEditor{resize:both;width:100%;min-width:min(220px,100%);max-width:100%}#bodyEditor[hidden],.editor-tools[hidden]{display:none}#foldNotes{font-size:13px;padding:5px 9px}
