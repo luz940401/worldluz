@@ -1,0 +1,94 @@
+# 織界 JSON 匯入格式
+
+JSON 使用 UTF-8。一般備份是一個劇本；雲端與保護副本可包含整個書架。`version: 1` 保留原有意義，不得改成 2；新增 `schemaVersion: 2` 表示目前的擴充格式。舊檔缺少 schemaVersion 仍可直接匯入。所有新增欄位均選填。未識別的 JSON 欄位會原樣保留；HTML 仍經安全清理。不要在備份放帳密或 API secret。
+
+## 劇本根物件
+
+|欄位|型別|預設／用途|
+|---|---|---|
+|version|number|必填，固定 1|
+|schemaVersion|number|省略視為舊版，載入補 2；新匯出為 2|
+|name|string|未命名世界|
+|nodes|Card[]|必填，最多 10000 張；id 不得重複|
+|relations|Relation[]|必填，可空陣列|
+|regions|Region[]|[]；舊分區框仍支援|
+|calendars|Calendar[]|省略使用預設紀元；明確指定的陣列不被覆寫|
+|currentYear|Year 或 null|省略採格蘭歷 139 年|
+|layoutBackup|object 或省略|上次整理前的 positions: [{id,x,y}]、regions、view: {x,y,z}；只還原版面|
+|primaryStoryId|string|original，書架主劇本 id|
+|otherStories|[{id:string,world:劇本}]|[]，其他劇本；匯入書架備份會新增副本，保留原書架|
+
+## Card
+
+|欄位|型別|預設／用途|
+|---|---|---|
+|id|string|必填、非重複的穩定識別碼，建議 UUID|
+|type|string|必填：world、continent、town、organization、character、event、task、foreshadow、note|
+|name|string|必填，卡片標題|
+|body|string|空字串；舊 HTML 與輕量 Markdown 可共存，顯示層轉換不改寫原文|
+|x,y|number|0，白板座標，載入範圍 -100000 至 100000|
+|parentId|string|空字串，指向上層 id；不自動改寫舊分類欄位|
+|source|string|GM裁定；選項 GM裁定／官網／玩家遭遇／玩家推測|
+|lifeStatus|string|未知；人物可選 存活／死亡／封印／失蹤／未知|
+|birth,death|Year 或 null|null，人物出生／死亡年份|
+|yearStart,yearEnd|Year 或 null|null，事件起訖年份|
+|aliases|string|空字串，多個別名以逗號、頓號或換行分隔|
+|continent,town,organization,location|string|空字串，舊分類指向卡片 id，分別為大陸、出生／所在城鎮、組織、目前所在地；仍可編輯|
+|treeParent|string|空字串，舊 Excel 樹圖的父節點；保留不改名|
+|status|string|空字串；task 預設構想中，可用構想中／進行中／已完成／已捨棄；foreshadow 可用構想中／已埋下／已回收／已捨棄|
+|category,memo|string|空字串，詞條分類與備註|
+|pinned|boolean|false；固定白板位置並顯示角落釘選面板|
+|image|string 或省略|主圖，data:image/png、jpeg、webp;base64,...；不支援外部 URL|
+|extraImages|string[]|[]，合併保留圖片，格式同 image|
+|importedMentions|string[]|[]，匯入的提及卡片 id|
+|inbox|boolean|false，待整理靈感|
+|cardWidth,cardHeight|number 或省略|寬預設 225，高預設依內容；顯示寬 200–1000、高 200–1400|
+|collapsed|boolean|false，收合卡片內文，不刪內容|
+|branchCollapsed|boolean|false，依 parentId 隱藏子孫；不刪資料|
+|notesCollapsed|boolean|false，收合右側筆記編輯框|
+|editorWidth,editorHeight|number 或省略|使用響應式預設；可由使用者拖曳調整|
+|timelineOverrides|object|{}；鍵是自動辨識句子的 JSON signature 加出現序號，值見下節；外部程式建議用結構化年份而非自行建立鍵|
+|mergedRecords|Card[]|[]；合併時保存來源完整資料，避免不同欄位值遺失|
+
+Year = `{ "era": "格蘭歷", "year": 139 }`。era 是曆法名稱字串，可用古神歷／格蘭歷或自訂曆法；year 是整數，元年為 1。不確定時用 null，不用 0 表示未知。無法換算的紀元會警告，不猜測年齡。
+
+## 關係、區域、曆法
+
+Relation = `{id:string, from:string, to:string, label:string}`，各欄必填，from/to 是卡片 id。指向不存在 id 的關係仍保留並列入警告。分類由 label 推導，不修改 label：血緣、師徒、隸屬、同盟、敵對、其他。父母檢查中，`父親`、`母親`、`父母`、`父子`、`母女`、`父女`、`母子` 表示 from 是父母、to 是子女；`子女`、`兒子`、`女兒` 表示 from 是子女、to 是父母。單純「血緣」不推定方向。
+
+Region = `{name:string, subtitle:string, x:number,y:number,w:number,h:number}`。文字預設空字串，四個幾何數值必須有限且絕對值小於 100000。
+
+Calendar = `{name:string,start:number,end:number|null,join:"next"|"same"}`。按由早到晚排列；start/end 為包含端點的年數，仍在使用可 end:null。join 指這個紀元第一年接續上一紀元的次年 next，或同年 same；第一項忽略 join。跨紀元排序需要前項 end。
+
+預設：`[{"name":"古神歷","start":1,"end":633,"join":"next"},{"name":"格蘭歷","start":1,"end":null,"join":"next"}]`。絕對年份以第一紀元第一年為 0；古神歷633=632，格蘭歷1=633。年齡按年差計，不推定生日月份。
+
+`timelineOverrides` 的每項值可以有 calendar:string、year:number|null、endCalendar:string、end:number|null、approx:boolean=false、kind:string=事件（事件／回憶／預言／傳聞／刻意設定）、relative:boolean=false、corrected:boolean=false、excluded:boolean=false。原句變更後舊鍵仍保留但不再套用。
+
+## 安全與相容性
+
+body 支援安全 HTML：div、p、br、b、strong、i、em、ul、ol、li，以及帶 data-ref 的內部 a 連結。script/style/iframe/object/svg/img 等會移除。圖片只放 image/extraImages。原始文字中的 `**粗體**`、`*斜體*`、`# 標題`、`- 清單`、`1. 清單`、`[[名稱或別名]]` 在閱讀時呈現；不執行 HTML 或 JavaScript。重複別名不任選連結對象。
+
+不要將 schemaVersion 當成同步 revision。雲端 revision、owner、dirty、edited、衝突判定與保護副本由既有同步引擎管理，不是劇本 JSON 必要欄位；新增欄位隨整份劇本同步。
+
+## 最小範例
+
+```json
+{
+  "version": 1,
+  "schemaVersion": 2,
+  "name": "我的戰役",
+  "currentYear": {"era":"格蘭歷","year":139},
+  "nodes": [
+    {"id":"world-1","type":"world","name":"質界","body":"戰役的主要世界","x":0,"y":0},
+    {"id":"land-1","type":"continent","name":"晨曦大陸","parentId":"world-1","x":300,"y":0},
+    {"id":"hero-1","type":"character","name":"艾倫","aliases":"小艾","parentId":"land-1","source":"GM裁定","lifeStatus":"存活","birth":{"era":"格蘭歷","year":110},"body":"**繪圖師**，來自 [[晨曦大陸]]。","x":600,"y":0}
+  ],
+  "relations": [],
+  "regions": []
+}
+```
+
+## 匯入模式
+
+取代匯入：只取代當前劇本，可按復原；匯入前會保留保護副本。
+合併匯入：先預覽卡片新增／更新／不變數量並確認。依 id 合併卡片與關係，同 id 以檔案為準，不在檔案內的保留。省略的劇本層欄位保留目前值；明確提供的 name/calendars/currentYear/regions 等以檔案為準。其他劇本書架不因單一劇本合併而消失。雲端衝突處理不受影響。
