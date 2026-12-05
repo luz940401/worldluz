@@ -39,7 +39,7 @@ async function report(X,story,edges,bodies){
  row(guide,['劇本名稱',story.name]);row(guide,['設定總數',story.nodes.length]);row(guide,['關係筆數',edges.length]);
  const instructions=[
  ['反向匯入（請交付 .xlsx）','請直接修改此活頁簿並回傳可下載的 .xlsx，不要只給文字摘要。分類表是卡片全文；樹狀結構表決定上下層與同層順序。'],
- ['修改規則','保留既有設定 ID。新增卡片要在對應分類表填唯一 ID、名稱、類型、段號、段內片號、原文，並在樹狀結構表加入一列。分類：人物、組織、大陸、城鎮、事件、任務、伏筆、靈感便條。'],
+ ['修改規則','保留既有設定 ID。新增卡片要在對應分類表填唯一 ID、名稱、類型、段號、段內片號、原文，並在樹狀結構表加入一列。分類：世界、人物、組織、大陸、城鎮、事件、任務、伏筆、靈感便條。'],
  ['樹與關係','每張卡片在樹狀結構表只出現一次；上層 ID 留白即根節點，禁止循環。名稱僅供辨認，以分類表名稱為準。同層依表格列序排列。樹狀分支不是劇情關係。關係索引的來源／對象 ID 與依據須保留；地理與隸屬以基本設定關係列為準。刪卡時一併移除相關列。'], 
  ['整理任務','請根據此檔整理劇本背景。依序輸出：世界背景、人物背景與動機、組織與地點、故事事件、任務與未解伏筆、設定矛盾或待確認處。沒有原文支持的部分請標「未交代」。'],
  ['資料來源','故事線、人物背景、組織、地點、靈感便條是作者原文。每筆設定只出現在其中一張分類表；多列可能是同一筆設定的續文。'],
@@ -52,7 +52,7 @@ async function report(X,story,edges,bodies){
  ];for(const pair of instructions){const r=row(guide,pair);r.height=56;}
  const sort=(a,b)=>a.name.localeCompare(b.name,'zh-Hant')||a.id.localeCompare(b.id);
  const name=id=>byId.get(id)?.name||'';
- for(const [tab,types] of [['故事線',['event','task','foreshadow']],['人物背景',['character']],['組織',['organization']],['地點',['continent','town']],['靈感便條',['note']]]){
+ for(const [tab,types] of [['故事線',['event','task','foreshadow']],['人物背景',['character']],['組織',['organization']],['地點',['world','continent','town']],['靈感便條',['note']]]){
   const nodes=story.nodes.filter(n=>types.includes(n.type)).sort((a,b)=>types.indexOf(a.type)-types.indexOf(b.type)||sort(a,b));
   const ws=sheet(tab,['名稱','類型','狀態','大陸','出生／所在城鎮','隸屬組織','目前所在地','段號','段內片號','原文（純文字）','設定 ID'],[26,14,15,22,22,22,22,9,12,84,40]);
   row(guide,[tab,nodes.length]);for(const n of nodes){const chunks=paragraphs(bodies.get(n.id));
@@ -62,7 +62,7 @@ async function report(X,story,edges,bodies){
  const terms=sheet('詞條資料',['設定 ID','別名','分類','備註'],[42,36,30,84]);
  for(const n of story.nodes)row(terms,[n.id,n.aliases||'',n.category||'',n.memo||'']);
  const hierarchy=sheet('樹狀結構',['設定 ID','名稱','上層 ID'],[42,32,42]);const parents=new Map();
- for(const n of story.nodes){let parent=('treeParent' in n)?n.treeParent:(n.organization||n.town||n.continent||'');if(!byId.has(parent))parent='';parents.set(n.id,parent);}
+ for(const n of story.nodes){let parent=n.parentId||(('treeParent' in n)?n.treeParent:(n.organization||n.town||n.continent||''));if(!byId.has(parent))parent='';parents.set(n.id,parent);}
  for(const n of story.nodes){let id=n.id;const seen=new Set();while(id){if(seen.has(id)){parents.set(n.id,'');break;}seen.add(id);id=parents.get(id);}row(hierarchy,[n.id,n.name,parents.get(n.id)]);}
  const rel=sheet('關係索引',['來源','來源類型','關係','對象','對象類型','依據','來源 ID','對象 ID','關係 ID'],[26,14,28,26,14,18,40,40,42]);
  for(const e of edges){if(e.tree)continue;const a=byId.get(e.from),b=byId.get(e.to);if(!a||!b)continue;const r=row(rel,[a.name,TYPES[a.type][0],e.label,b.name,TYPES[b.type][0],e.formal?'手動連線':e.mention?'筆記提及':'基本設定',a.id,b.id,e.id]);jump(r.getCell(1),a.id);jump(r.getCell(4),b.id);}
@@ -86,7 +86,7 @@ async function readTree(file){
   const out=[];ws.eachRow((r,i)=>{if(i===1)return;const obj={};for(const h of headers)obj[h]=r.getCell(cols.get(h)).text;out.push(obj);});return out;
  }
  const valid=id=>/^[\p{L}\p{N}_:.\-]{1,160}$/u.test(id);
- for(const [tab,allowed] of [['人物背景',['character']],['故事線',['task','event','foreshadow']],['組織',['organization']],['地點',['continent','town']],['靈感便條',['note']]]){
+ for(const [tab,allowed] of [['人物背景',['character']],['故事線',['task','event','foreshadow']],['組織',['organization']],['地點',['world','continent','town']],['靈感便條',['note']]]){
  for(const r of rows(tab,['設定 ID','名稱','類型','狀態','段號','段內片號','原文（純文字）'],false)){
   const id=r['設定 ID'].trim(),title=r['名稱'].trim(),type=allowed.find(k=>TYPES[k][0]===r['類型'].trim());
   if(!valid(id)||!title||!type)throw Error(tab+' 有無效 ID、名稱或類型：'+id);
@@ -103,7 +103,7 @@ async function readTree(file){
  for(const r of rows('樹狀結構',['設定 ID','上層 ID'])){
   const id=r['設定 ID'].trim(),parent=r['上層 ID'].trim();
   if(!nodes.has(id)||seen.has(id)||(parent&&!nodes.has(parent)))throw Error('樹狀結構有重複或找不到的 ID：'+id+' → '+parent);
-  seen.add(id);const n=nodes.get(id);n.treeParent=parent;ordered.push(n);
+  seen.add(id);const n=nodes.get(id);n.treeParent=parent;n.parentId=parent;ordered.push(n);
  }
  if(ordered.length!==nodes.size)throw Error('樹狀結構漏列了部分卡片，每個設定 ID 都要出現一次。');
  for(const n of ordered){let p=n;const chain=new Set();while(p){if(chain.has(p.id)||chain.size>250)throw Error('樹狀結構有循環或超過 250 層：'+n.name);chain.add(p.id);p=nodes.get(p.treeParent);}}
