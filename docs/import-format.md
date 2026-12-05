@@ -40,6 +40,7 @@ JSON 使用 UTF-8。一般備份是一個劇本；雲端與保護副本可包含
 |pinned|boolean|false；固定白板位置並顯示角落釘選面板|
 |image|string 或省略|主圖，data:image/png、jpeg、webp;base64,...；不支援外部 URL|
 |extraImages|string[]|[]，合併保留圖片，格式同 image|
+|participantIds|string[]|[]，事件明確參與者；關係及內文提及的人物也列入年齡與一致性檢查|
 |importedMentions|string[]|[]，匯入的提及卡片 id|
 |inbox|boolean|false，待整理靈感|
 |cardWidth,cardHeight|number 或省略|寬預設 225，高預設依內容；顯示寬 200–1000、高 200–1400|
@@ -56,7 +57,7 @@ Year = `{ "era": "格蘭歷", "year": 139 }`。era 是曆法名稱字串，可�
 
 Relation = `{id:string, from:string, to:string, label:string}`，各欄必填，from/to 是卡片 id。指向不存在 id 的關係仍保留並列入警告。分類由 label 推導，不修改 label：血緣、師徒、隸屬、同盟、敵對、其他。父母檢查中，`父親`、`母親`、`父母`、`父子`、`母女`、`父女`、`母子` 表示 from 是父母、to 是子女；`子女`、`兒子`、`女兒` 表示 from 是子女、to 是父母。單純「血緣」不推定方向。
 
-Region = `{name:string, subtitle:string, x:number,y:number,w:number,h:number}`。文字預設空字串，四個幾何數值必須有限且絕對值小於 100000。
+Region = `{name:string, subtitle:string, x:number,y:number,w:number,h:number,labelOnly?:boolean}`。labelOnly 預設 false，true 表示僅顯示分區標題。文字預設空字串，四個幾何數值必須有限且絕對值小於 100000。
 
 Calendar = `{name:string,start:number,end:number|null,join:"next"|"same"}`。按由早到晚排列；start/end 為包含端點的年數，仍在使用可 end:null。join 指這個紀元第一年接續上一紀元的次年 next，或同年 same；第一項忽略 join。跨紀元排序需要前項 end。
 
@@ -92,3 +93,7 @@ body 支援安全 HTML：div、p、br、b、strong、i、em、ul、ol、li，以
 
 取代匯入：只取代當前劇本，可按復原；匯入前會保留保護副本。
 合併匯入：先預覽卡片新增／更新／不變數量並確認。依 id 合併卡片與關係，同 id 以檔案為準，不在檔案內的保留。省略的劇本層欄位保留目前值；明確提供的 name/calendars/currentYear/regions 等以檔案為準。其他劇本書架不因單一劇本合併而消失。雲端衝突處理不受影響。
+
+## 與 Excel 的區別
+
+JSON 是完整且可往返的備份格式。Excel 是既有的故事整理交換表；本版補上世界類型與 parentId 樹狀銜接，但 Excel 仍不承載全部生命、來源、結構化年份及版面欄位。需要外部程式無損整理時，請以本文的 JSON 格式交換。
