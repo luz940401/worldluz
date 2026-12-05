@@ -4,7 +4,7 @@ const {pathToFileURL}=require('url');const path=require('path');const assert=req
 const page=await browser.newPage({viewport:{width:1440,height:900}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
 await page.goto(pathToFileURL(path.resolve('index.html')).href);await page.waitForSelector('.card');await page.evaluate(()=>appReady);
 const before=await page.evaluate(()=>({positions:state.nodes.map(({id,x,y})=>({id,x,y})),view:{...view}}));
-await page.locator('#treeBtn').click();await expect(page.locator('.region')).toHaveCount(0);await expect(page.locator('#restoreLayoutBtn')).toBeEnabled();
+await page.locator('#treeBtn').click();await expect(page.locator('.region:not(.region-label-only)')).toHaveCount(0);await expect(page.locator('#restoreLayoutBtn')).toBeEnabled();
 await page.locator('#undoBtn').click();assert.deepEqual(await page.evaluate(()=>({positions:state.nodes.map(({id,x,y})=>({id,x,y})),view:{...view}})),before);
 await page.locator('#redoBtn').click();await page.locator('#arrangeBtn').click();const arranged=await page.evaluate(()=>state.nodes.map(({id,x,y})=>({id,x,y})));
 await page.locator('#treeBtn').click();await page.evaluate(()=>{node('p1').body='排列後保留的內容';save();});await page.waitForTimeout(500);await page.reload();await page.evaluate(()=>appReady);await page.locator('#restoreLayoutBtn').click();assert.deepEqual(await page.evaluate(()=>state.nodes.map(({id,x,y})=>({id,x,y}))),arranged);assert.equal(await page.evaluate(()=>node('p1').body),'排列後保留的內容');

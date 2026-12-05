@@ -1,0 +1,21 @@
+const {chromium,expect}=require('@playwright/test');
+const {pathToFileURL}=require('url');const path=require('path');const assert=require('assert/strict');
+(async()=>{const browser=await chromium.launch({headless:true,channel:'msedge'});try{
+ const page=await browser.newPage({viewport:{width:1600,height:1000}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(pathToFileURL(path.resolve('index.html')).href);await page.waitForSelector('.card');
+ await page.locator('#timelineBtn').click();await page.locator('#calendarSettings').click();
+ const rows=page.locator('.calendar-row');await rows.nth(0).locator('[name=name]').fill('上古歷');await rows.nth(0).locator('[name=end]').fill('100');await rows.nth(1).locator('[name=name]').fill('格蘭歷');await page.getByRole('button',{name:'儲存曆法',exact:true}).click();
+ await page.locator('.card[data-id="n1"]').click();await page.locator('#bodyEditor').fill('在格蘭歷 110 年，王都叛亂。\n上古歷 100 年，舊王朝結束。\n格蘭歷元年，新王朝開始。\n約格蘭歷 110 年至 115 年，戰爭持續。\n三年後，他返回故鄉。\n上古歷 120 年，疑似錯誤。');
+ await expect(page.locator('.timeline-item')).toHaveCount(6);
+ const parsed=await page.evaluate(()=>worldTimeline.extract());assert.equal(parsed[0].calendar,'格蘭歷');assert.equal(parsed[3].approx,true);assert.equal(parsed[3].end,115);assert.equal(parsed[4].year,null);
+ assert.equal(await page.evaluate(()=>worldTimeline.offsets().get('格蘭歷')+1),100);
+ await expect(page.locator('#timelinePanel')).toContainText('年份超出曆法範圍');
+ await page.locator('#closeInspector').click();await page.locator('#calendarSettings').click();await page.locator('.calendar-row').nth(1).locator('[name=join]').selectOption('same');await page.getByRole('button',{name:'儲存曆法',exact:true}).click();assert.equal(await page.evaluate(()=>worldTimeline.offsets().get('格蘭歷')+1),99);
+ const relative=page.locator('.timeline-item').filter({hasText:'三年後'});await relative.getByRole('button',{name:'修正／標記'}).click();await page.locator('#timeEditForm [name=calendar]').fill('格蘭歷');await page.locator('#timeEditForm [name=year]').fill('113');await page.getByRole('button',{name:'儲存修正',exact:true}).click();await expect(relative).toContainText('113 年');
+ await page.waitForTimeout(350);await page.reload();await page.waitForSelector('.card');await page.locator('#timelineBtn').click();await expect(page.locator('.timeline-item').filter({hasText:'三年後'})).toContainText('113 年');
+ await page.locator('.timeline-item').filter({hasText:'三年後'}).getByRole('button',{name:'修正／標記'}).click();await page.locator('#excludeTime').click();await expect(page.locator('.timeline-item')).toHaveCount(5);await page.locator('#timelinePanel summary').click();await page.getByRole('button',{name:/（恢復）/}).click();await expect(page.locator('.timeline-item')).toHaveCount(6);
+ await page.locator('#timelinePanel .timeline-source').first().click();await expect(page.locator('#nodeName')).toHaveValue('如果霧是活的？');await page.locator('#closeInspector').click();
+ await page.locator('#addTimePoint').click();await page.locator('#newTimeForm [name=title]').fill('主角離開故鄉');await page.locator('#newTimeForm [name=year]').fill('112');await page.getByRole('button',{name:'新增事件',exact:true}).click();await expect(page.locator('#nodeName')).toHaveValue('主角離開故鄉');await page.locator('#closeInspector').click();
+ await page.screenshot({path:'test-results/timeline-preview.png'});
+ assert.deepEqual(errors,[]);console.log('PASS chronology, calendar transitions, ranges, uncertainty, corrections, persistence, exclude/restore, source navigation, new events');
+ }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});
