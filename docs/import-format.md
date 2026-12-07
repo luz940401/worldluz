@@ -97,3 +97,8 @@ body 支援安全 HTML：div、p、br、b、strong、i、em、ul、ol、li，以
 ## 與 Excel 的區別
 
 JSON 是完整且可往返的備份格式。Excel 是既有的故事整理交換表；本版補上世界類型與 parentId 樹狀銜接，但 Excel 仍不承載全部生命、來源、結構化年份及版面欄位。需要外部程式無損整理時，請以本文的 JSON 格式交換。
+
+## 網址圖片（A）
+`image` 與 `extraImages` 保留原欄位與預設值，也接受 HTTPS 圖片網址。允許網域集中於 `media.js` 的 `IMAGE_HOST_ALLOWLIST`，目前僅 `luz940401.github.io`；路徑副檔名限 png/jpg/jpeg/webp/gif 或無副檔名。不接受 HTTP、其他協定、帳密或自訂連接埠。既有 PNG/JPEG/WebP base64 仍支援。
+沒有有效 `image` 時，從 `memo`、`body` 順序找第一個有效網址作封面；其餘出現在圖庫。推導結果不寫回備份或同步資料。使用「設為封面」才會改 `image`，原封面保留至 `extraImages`。移除封面後仍可能顯示備註內的推導圖片，移除原文網址即可停止推導。
+圖片採延遲載入、非同步解碼、no-referrer；失敗時隱藏圖片並保留固定圖片框。縮放低於 35% 的新卡片不設定圖片 src。
