@@ -104,7 +104,7 @@ function connected(id){const result=new Set([id]);allLinks().forEach(r=>{if(r.fr
 let focusRelations=false;
 function render(){window.worldTimeline?.refresh();refreshInbox();renderCards();renderEdges();renderRegions();$('#count').textContent=`${state.nodes.length} 筆設定 · ${state.relations.length} 條關係`;$('#projectName').value=state.name;updateUndo();}
 function cardWidth(n){return Number.isFinite(n.cardWidth)?Math.max(200,Math.min(1000,n.cardWidth)):cardSize(n).width;}
-function cardHeight(n){return Number.isFinite(n.cardHeight)?Math.max(200,Math.min(1400,n.cardHeight)):null;}
+function cardHeight(n){return Number.isFinite(n.cardHeight)?Math.max(200,Math.min(cardMaxHeight(n),n.cardHeight)):null;}
 // Renderer implementations are installed by board-renderer.js after campaign metadata.
 function renderCards(){}
 function renderEdges(){}
