@@ -35,3 +35,20 @@ async function spreadBySize(){
  }catch(error){toast(error.message);}finally{spreadButton.disabled=false;}
 }
 spreadButton.onclick=spreadBySize;
+const recalculateHeightButton=document.createElement('button');
+recalculateHeightButton.id='recalculateCardHeights';
+recalculateHeightButton.textContent='依新寬度重算高度';
+recalculateHeightButton.title='自動尺寸卡片改為全文高度；保留寬度、位置及手動大小等級，可復原';
+spreadButton.before(recalculateHeightButton);
+async function recalculateCardHeights(){
+ const targets=state.nodes.filter(n=>(!n.size||n.size==='auto')&&Number.isFinite(n.cardHeight));
+ if(!targets.length){toast('自動尺寸卡片已依內容計算高度。');return;}
+ const before=window.worldluz.snapshot(),current=state;recalculateHeightButton.disabled=true;
+ try{await window.worldluz.backup(before,'重算卡片高度前保護副本');
+  if(current!==state||JSON.stringify(before)!==JSON.stringify(window.worldluz.snapshot()))throw Error('備份期間資料有變更，請再試一次。');
+  checkpoint();for(const n of targets){delete n.cardHeight;measuredHeights.delete(n.id);}
+  save();renderCards();cardHeights();renderEdges();
+  toast('已重算 '+targets.length+' 張卡片的全文高度，可復原。需要排開時再按「依大小重新排開」。');
+ }catch(error){toast(error.message);}finally{recalculateHeightButton.disabled=false;}
+}
+recalculateHeightButton.onclick=recalculateCardHeights;
