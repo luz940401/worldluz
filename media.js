@@ -5,14 +5,14 @@ function validImage(value){
  if(typeof value!=='string')return false;
  if(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value))return true;
  try{const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.port||!IMAGE_HOST_ALLOWLIST.includes(u.hostname))return false;
- const file=decodeURIComponent(u.pathname).split('/').pop();return !file.includes('.')||/\.(png|jpe?g|webp|gif)$/i.test(file);
+ const pathname=decodeURIComponent(u.pathname),file=pathname.split('/').pop();return !file.includes('.')||/\.(png|jpe?g|webp|gif)$/i.test(pathname);
  }catch{return false;}
 }
 const imageDiscoveryCache=new Map();
 function cardImages(n){
  const key=JSON.stringify([n.image,n.extraImages,n.memo,n.body]);const old=imageDiscoveryCache.get(n.id);if(old?.key===key)return old.images;
  const text=document.createElement('div');text.innerHTML=n.body||'';
- const urls=((n.memo||'')+'\n'+text.textContent+'\n'+(n.body||'')).match(/https:\/\/[^\s<>"'\]\[）)]+/g)||[];
+ const urls=((n.memo||'')+'\n'+text.textContent+'\n'+(n.body||'')).match(/https:\/\/[^\s<>"'\]\[（）)。．、，；：・]+/g)||[];
  const images=[...new Set([n.image,...(n.extraImages||[]),...urls.map(s=>s.replace(/[，。；、,;]+$/,''))].filter(validImage))];
  // Explicit cover wins; otherwise the first textual URL precedes extra images.
  if(!validImage(n.image)){const cover=urls.map(s=>s.replace(/[，。；、,;]+$/,'')).find(validImage);if(cover){images.splice(images.indexOf(cover),1);images.unshift(cover);}}
