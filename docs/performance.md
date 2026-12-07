@@ -25,3 +25,19 @@
 約 58.6 fps；開啟檢視器 51.7ms。測試的拖曳以 Puppeteer 在頁面發送 pointer 事件並逐 rAF 取樣；縮放呼叫與滾輪共用的 zoom()。卡片內文為固定短篇，沒有讓 137 張真實遠端圖片同時下載，因此仍需在使用者筆電以實際備份確認首次圖片載入與長篇全文的體感。
 
 驗證：npm test（11 項）、test:ui、test:campaign、test:board、layout-editor-ui、card-resize-ui、timeline-ui、terms-ui 均通過。示意截圖 `test-results/type-sizes.png` 顯示世界／城鎮／人物尺寸、從 memo 推導的真實 GitHub Pages 圖片及無來源徽章。截圖與原始量測 JSON 留在本機 test-results（Git 忽略）。
+
+## 分類瀏覽（2026-12-07）
+
+測試：`npm run test:reading`。使用可重現的 509 卡、332 關係、41 區域框 fixture（並非尚未取得的 v4.10 原始備份）。1600×1100 的 Edge headless，量測從選分類到兩個 animation frames 後；每次斷言小於 300ms。
+
+| 分類 | 切換 ms |
+|---|---:|
+| place:deep | 119.8 |
+| primordial | 22.2 |
+| characters | 22.5 |
+| organizations | 22.6 |
+| dictionary | 22.9 |
+| term:field | 32.9 |
+| place:deep | 8.3 |
+
+分類切換不呼叫白板排版、不修改故事資料。名稱／別名索引與收錄集合使用記憶體快取；格狀卡片只先解析首屏詞彙，其餘進入視窗時補上連結。原文由 inspector 或展開按鈕完整閱讀。
