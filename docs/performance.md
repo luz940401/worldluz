@@ -10,3 +10,18 @@
 | inspectorMs | 1079.90 | 48.40 |
 
 拖曳由每秒約 5 幀提升為約 59 幀。測量結果會受系統負載、螢幕刷新率與卡片實際內容影響；長篇全文、圖片解碼與第一次匯入不包含在穩態拖曳數字中。
+
+## A–D 全部完成後
+
+相同測試、全部關係開啟，套用類型尺寸後的單次結果（2026-12-07）：
+
+| 指標 | 最終 ms |
+|---|---:|
+| dragFrameMs | 17.06 |
+| zoomFrameMs | 16.61 |
+| editMs | 96.10 |
+| inspectorMs | 51.70 |
+
+約 58.6 fps；開啟檢視器 51.7ms。測試的拖曳以 Puppeteer 在頁面發送 pointer 事件並逐 rAF 取樣；縮放呼叫與滾輪共用的 zoom()。卡片內文為固定短篇，沒有讓 137 張真實遠端圖片同時下載，因此仍需在使用者筆電以實際備份確認首次圖片載入與長篇全文的體感。
+
+驗證：npm test（11 項）、test:ui、test:campaign、test:board、layout-editor-ui、card-resize-ui、timeline-ui、terms-ui 均通過。示意截圖 `test-results/type-sizes.png` 顯示世界／城鎮／人物尺寸、從 memo 推導的真實 GitHub Pages 圖片及無來源徽章。截圖與原始量測 JSON 留在本機 test-results（Git 忽略）。

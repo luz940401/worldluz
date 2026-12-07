@@ -28,7 +28,7 @@ JSON 使用 UTF-8。一般備份是一個劇本；雲端與保護副本可包含
 |body|string|空字串；舊 HTML 與輕量 Markdown 可共存，顯示層轉換不改寫原文|
 |x,y|number|0，白板座標，載入範圍 -100000 至 100000|
 |parentId|string|空字串，指向上層 id；不自動改寫舊分類欄位|
-|source|string|GM裁定；選項 GM裁定／官網／玩家遭遇／玩家推測|
+|source|string|空字串（不顯示徽章）；非空選項 GM裁定／官網／玩家遭遇／玩家推測，既有值保留|
 |lifeStatus|string|未知；人物可選 存活／死亡／封印／失蹤／未知|
 |birth,death|Year 或 null|null，人物出生／死亡年份|
 |yearStart,yearEnd|Year 或 null|null，事件起訖年份|
@@ -38,12 +38,13 @@ JSON 使用 UTF-8。一般備份是一個劇本；雲端與保護副本可包含
 |status|string|空字串；task 預設構想中，可用構想中／進行中／已完成／已捨棄；foreshadow 可用構想中／已埋下／已回收／已捨棄|
 |category,memo|string|空字串，詞條分類與備註|
 |pinned|boolean|false；固定白板位置並顯示角落釘選面板|
-|image|string 或省略|主圖，data:image/png、jpeg、webp;base64,...；不支援外部 URL|
+|image|string 或省略|主圖，data:image/png、jpeg、webp;base64,... 或白名單 HTTPS 圖片網址（規則見 A）|
 |extraImages|string[]|[]，合併保留圖片，格式同 image|
 |participantIds|string[]|[]，事件明確參與者；關係及內文提及的人物也列入年齡與一致性檢查|
 |importedMentions|string[]|[]，匯入的提及卡片 id|
 |inbox|boolean|false，待整理靈感|
-|cardWidth,cardHeight|number 或省略|寬預設 225，高預設依內容；顯示寬 200–1000、高 200–1400|
+|cardWidth,cardHeight|number 或省略|省略時依類型／size 與全文內容；既有自訂值優先，顯示寬 200–1000、高 200–1400|
+|size|string|auto（預設）、xl、l、m、s、xs，詳見 D|
 |collapsed|boolean|false，收合卡片內文，不刪內容|
 |branchCollapsed|boolean|false，依 parentId 隱藏子孫；不刪資料|
 |notesCollapsed|boolean|false，收合右側筆記編輯框|
@@ -108,4 +109,22 @@ JSON 是完整且可往返的備份格式。Excel 是既有的故事整理交換
 關閉年表只標記 dirty；開啟時才延遲重新解析。同步仍逐次記錄編輯序號以防競爭遺失資料；本機 dirty metadata 寫入合併為 180ms，既有雲端上傳為 1200ms debounce，revision/owner/clean 狀態仍即時保存。
 
 ## 來源徽章（C）
-缺少或空白 `source` 的預設值為空字串，選單顯示「（無）」，不顯示徽章。既有 `source: "GM裁定"` 是明確資料，仍原樣保留並顯示，不擅自清空。玩家推測繼續採虛線樣式。
+缺少或空字串 `source` 的預設值為空字串，選單顯示「（無）」，不顯示徽章。既有 `source: "GM裁定"` 是明確資料，仍原樣保留並顯示，不擅自清空。玩家推測繼續採虛線樣式。
+
+## 卡片尺寸（D）
+
+新增選填 `size: "auto" | "xl" | "l" | "m" | "s" | "xs"`，缺少或無效時視為 `"auto"`。純顯示欄位，隨原本 JSON 同步，不改分類語意。舊的 `cardWidth`／`cardHeight` 若存在仍優先；選擇尺寸等級會清除該卡自訂寬高，可復原。
+
+| 類型 | 寬 | 最小高度 | 標題 px | 縮圖高度 |
+|---|---:|---:|---:|---:|
+|world|560|360|28|220|
+|continent|460|300|24|180|
+|town|360|240|20|140|
+|organization|300|200|18|120|
+|event|270|180|16|110|
+|character|240|170|16|100|
+|foreshadow / task / note|210|140|14|80|
+
+手動 xl/l/m/s/xs 對應世界／大陸／城鎮／組織／筆記的尺寸。未知類型的尺寸查詢回退 225×170、標題18、縮圖100（匯入類型驗證仍維持既有合法類型清單）。最小高度不是裁切高度；長文仍可完整展開或自行收合。
+
+不會在載入／匯入時修改 x/y。「依大小重新排開」先保存可下載保護副本與 layoutBackup，再按原 y/x 順序在同一區域內向下推開重疊；沒有區域的卡依 parentId 分組。區域歸屬以操作前卡片左上角判斷；多框重疊時取第一框。固定卡不動，不同群組不互推，必要時擴大原框。可使用復原或復原排列恢復。
