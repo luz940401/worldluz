@@ -102,3 +102,7 @@ JSON 是完整且可往返的備份格式。Excel 是既有的故事整理交換
 `image` 與 `extraImages` 保留原欄位與預設值，也接受 HTTPS 圖片網址。允許網域集中於 `media.js` 的 `IMAGE_HOST_ALLOWLIST`，目前僅 `luz940401.github.io`；路徑副檔名限 png/jpg/jpeg/webp/gif 或無副檔名。不接受 HTTP、其他協定、帳密或自訂連接埠。既有 PNG/JPEG/WebP base64 仍支援。
 沒有有效 `image` 時，從 `memo`、`body` 順序找第一個有效網址作封面；其餘出現在圖庫。推導結果不寫回備份或同步資料。使用「設為封面」才會改 `image`，原封面保留至 `extraImages`。移除封面後仍可能顯示備註內的推導圖片，移除原文網址即可停止推導。
 圖片採延遲載入、非同步解碼、no-referrer；失敗時隱藏圖片並保留固定圖片框。縮放低於 35% 的新卡片不設定圖片 src。
+
+## 顯示效能（B）
+白板 DOM、連結名稱索引、解析內文、實際尺寸與視窗剔除快取都只存在記憶體，不增加 JSON 欄位。縮放低於 35% 只呈現標題與類型；低於 20% 不顯示線條標籤。「只顯示選中卡片的關係線」預設啟用，偏好存於此裝置 localStorage，不改故事資料。
+關閉年表只標記 dirty；開啟時才延遲重新解析。同步仍逐次記錄編輯序號以防競爭遺失資料；本機 dirty metadata 寫入合併為 180ms，既有雲端上傳為 1200ms debounce，revision/owner/clean 狀態仍即時保存。

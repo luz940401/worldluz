@@ -7,7 +7,9 @@
     "build": "node scripts/build.cjs",
     "test": "node --test tests/sync.test.mjs",
     "test:ui": "node test-app.cjs && node tests/cloud-ui.cjs && node tests/cloud-sync-ui.cjs",
-    "test:campaign": "node tests/campaign-roundtrip.cjs && node tests/campaign-reading.cjs && node tests/campaign-operations.cjs"
+    "test:campaign": "node tests/campaign-roundtrip.cjs && node tests/campaign-reading.cjs && node tests/campaign-operations.cjs",
+    "test:board": "node tests/images.cjs && node tests/board-performance.cjs",
+    "test:performance": "node tests/performance.cjs after"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.117.3",
@@ -15,6 +17,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.64.0",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "puppeteer-core": "^26.0.0"
   }
 }
